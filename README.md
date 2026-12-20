@@ -54,7 +54,7 @@ Auto-off timer and hardware volume aren't supported over the dongle.
 | Quantum 950X Wireless | `0ecb:2141` | Wireless flagship | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ |
 | Quantum 950X Wireless for Xbox | `0ecb:213e` `0ecb:2140` | Wireless flagship | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ |
 | Quantum One | `0ecb:1f48` `0ecb:203a` `0ecb:20c2` | Wireless flagship | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ |
-| Quantum 350 Wireless | `0ecb:2047` `0ecb:206b` `0ecb:20b2` | Mid-range | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ |
+| Quantum 350 Wireless | `0ecb:2047` `0ecb:206b` `0ecb:20b2` | Mid-range | 🟢 Link, battery, sidetone, mic, dial, serial and firmware answer; noise control, lights and host name aren't in its report descriptor. (issues #5, #8) | ➖ (its report descriptor doesn't list 0x45) | 🟢 (issues #5, #8) | ➖ (its report descriptor doesn't list 0x4A) | ➖ (it has no lights) | 🟢 (issues #5, #8) |
 | Quantum 360 Wireless | `0ecb:2115` | Mid-range | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ |
 | Quantum 360P Console Wireless | `0ecb:20ab` | Mid-range | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ |
 | Quantum 360X Wireless for Xbox | `0ecb:20a5` `0ecb:2142` | Mid-range | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ |

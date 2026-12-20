@@ -107,6 +107,15 @@ export const useApp = defineStore("app", () => {
   const tuned = computed(() => (state.value.model ?? state.value.unverified.model)?.eqTuning ?? true);
   /** A USB-wired model, such as the Quantum 400: no battery or noise control. */
   const wired = computed(() => (state.value.model ?? state.value.unverified.model)?.family === "Wired");
+  /** Whether the catalogue marks a feature absent from the model's hardware. */
+  function lacks(feature: string): boolean {
+    const model = state.value.model ?? state.value.unverified.model;
+    return model?.features.some((f) => f.id === feature && f.status === "absent") ?? false;
+  }
+  /** Some wireless models have no noise control (Quantum 350). */
+  const hasNoiseControl = computed(() => !wired.value && !lacks("anc"));
+  /** Some models have no lights at all: neither on/off nor effects. */
+  const hasLights = computed(() => !lacks("lights") && !lacks("lighting"));
   /** Headset controls take one change at a time. */
   const locked = computed(() => !ready.value || pending.value !== null || headset.value.busy);
   const lightingDirty = computed(() => {
@@ -276,6 +285,8 @@ export const useApp = defineStore("app", () => {
     serviceUp,
     ready,
     wired,
+    hasNoiseControl,
+    hasLights,
     tuned,
     locked,
     lightingDirty,

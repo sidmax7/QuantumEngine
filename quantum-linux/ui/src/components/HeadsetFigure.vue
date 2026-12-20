@@ -22,7 +22,7 @@ const draft = computed(() => app.draft);
 const ANC_LABELS: Record<string, string> = { off: "Off", on: "ANC", talkthru: "TalkThru" };
 
 const noiseReading = computed(() =>
-  app.wired ? "None" : ready.value ? (ANC_LABELS[h.value.anc] ?? "—") : "—",
+  !app.hasNoiseControl ? "None" : ready.value ? (ANC_LABELS[h.value.anc] ?? "—") : "—",
 );
 const micReading = computed(() => (ready.value ? (h.value.micActive ? "Live" : "Muted") : "—"));
 const eqReading = computed(() => {
@@ -30,6 +30,7 @@ const eqReading = computed(() => {
   return app.state.eq.enabled ? app.state.eq.profile || "On" : "Off";
 });
 const lightsReading = computed(() => {
+  if (!app.hasLights) return "None";
   if (!ready.value) return "—";
   if (!h.value.lightsOn) return "Off";
   const effect = app.info.effects.find((e) => e.id === draft.value?.ring.effect);
@@ -46,6 +47,7 @@ const dialReading = computed(() => {
 
 /** The part under attention: hovered, else the open section's. */
 function active(part: Section): boolean {
+  if (part === "lights" && !app.hasLights) return false;
   if (part === "eq") return hovered.value === part || (hovered.value === null && app.section === part);
   if (!ready.value) return false;
   return hovered.value === part || (hovered.value === null && app.section === part);
@@ -126,7 +128,7 @@ const CY = 170;
         <!-- Leader lines, under the drawing so they tuck behind it. -->
         <g class="leaders">
           <polyline class="leader" :class="{ on: active('sound') }" points="54,140 16,140 16,60" />
-          <polyline class="leader" :class="{ on: active('lights') }" points="322,123 384,123 384,60" />
+          <polyline v-if="app.hasLights" class="leader" :class="{ on: active('lights') }" points="322,123 384,123 384,60" />
           <polyline class="leader" :class="{ on: active('eq') }" points="54,186 16,186 16,260" />
           <polyline class="leader" points="347,186 384,186 384,244" />
         </g>
@@ -319,7 +321,7 @@ const CY = 170;
         <g class="anchors">
           <circle class="anchor" :class="{ on: active('sound') }" cx="54" cy="150" r="2.5" />
           <circle v-if="active('sound')" class="halo" cx="54" cy="150" r="11" />
-          <circle class="anchor" :class="{ on: active('lights') }" cx="322" cy="133" r="2.5" />
+          <circle v-if="app.hasLights" class="anchor" :class="{ on: active('lights') }" cx="322" cy="133" r="2.5" />
           <circle v-if="active('lights')" class="halo" cx="322" cy="133" r="11" />
           <circle class="anchor" :class="{ on: active('eq') }" cx="54" cy="196" r="2.5" />
           <circle v-if="active('eq')" class="halo" cx="54" cy="196" r="11" />
@@ -345,6 +347,7 @@ const CY = 170;
         class="callout tr"
         :class="{ on: active('lights') }"
         type="button"
+        :disabled="!app.hasLights"
         @click="app.section = 'lights'"
         @mouseenter="hovered = 'lights'"
         @mouseleave="hovered = null"
@@ -674,6 +677,14 @@ button.callout {
 button.callout:hover,
 button.callout.on {
   background: var(--violet-soft);
+}
+
+button.callout:disabled {
+  cursor: default;
+}
+
+button.callout:disabled:hover {
+  background: transparent;
 }
 
 .callout .what {

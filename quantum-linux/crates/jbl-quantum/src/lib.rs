@@ -225,9 +225,8 @@ pub struct Headset {
     /// something else. Handed out by `next_event*` before new ones.
     pending: Mutex<VecDeque<Event>>,
     simulated: bool,
-    /// A USB-wired model (see [`models::Family::Wired`]): no wireless link,
-    /// battery or noise control, and on whenever it is plugged in.
-    wired: bool,
+    /// The catalogue entry for the dongle's model, if it is listed.
+    model: Option<&'static models::Model>,
 }
 
 /// The environment variable that switches [`Headset::open_first`] to a
@@ -272,7 +271,7 @@ impl Headset {
             hid: Box::new(hidraw::Hidraw::open(&node.path)?),
             pending: Mutex::new(VecDeque::new()),
             simulated: false,
-            wired: models::lookup(node.vendor_id, node.product_id).is_some_and(|m| m.family == models::Family::Wired),
+            model: models::lookup(node.vendor_id, node.product_id),
         })
     }
 
@@ -284,7 +283,7 @@ impl Headset {
             hid: Box::new(sim::SimTransport::new()),
             pending: Mutex::new(VecDeque::new()),
             simulated: true,
-            wired: false,
+            model: None,
         }
     }
 
@@ -295,7 +294,7 @@ impl Headset {
             hid: Box::new(sim::SimTransport::new_disconnected()),
             pending: Mutex::new(VecDeque::new()),
             simulated: true,
-            wired: false,
+            model: None,
         }
     }
 
@@ -304,10 +303,24 @@ impl Headset {
         self.simulated
     }
 
+    /// The catalogue entry for this dongle's model, if it is listed.
+    pub fn model(&self) -> Option<&'static models::Model> {
+        self.model
+    }
+
     /// Whether this is a USB-wired model, which has no wireless link,
     /// battery or noise control to read.
     pub fn is_wired(&self) -> bool {
-        self.wired
+        self.model.is_some_and(|m| m.family == models::Family::Wired)
+    }
+
+    /// Whether the catalogue says this model lacks `feature` outright (see
+    /// [`models::Status::Absent`]), so nothing should ask the device for it.
+    /// An unlisted or simulated model is not known to lack anything.
+    pub fn lacks(&self, feature: models::Feature) -> bool {
+        self.model
+            .and_then(|m| m.features)
+            .is_some_and(|f| f.get(feature).status == models::Status::Absent)
     }
 
     /// Raw `GET_REPORT(Feature)`, for diagnostics and for reports this crate
@@ -351,7 +364,7 @@ impl Headset {
     /// dongle's. A wired model has no link to report (JBL's app reads none
     /// for the Quantum 400) and is on whenever it is plugged in.
     pub fn connected(&self) -> Result<bool> {
-        if self.wired {
+        if self.is_wired() {
             return Ok(true);
         }
         Ok(self.read_u8(feature::CONNECTION)? != 0)
@@ -465,7 +478,7 @@ impl Headset {
     /// not.
     pub fn set_lights_confirmed(&self, on: bool, timeout: Duration) -> Result<bool> {
         self.require_connected()?;
-        if self.wired {
+        if self.is_wired() {
             // Written once, as JBL's app does, and read back: switching a
             // wired model to the state it is already in may send no event,
             // and resending until one comes would repeat the write for the
@@ -569,7 +582,7 @@ impl Headset {
         for z in zones {
             validate_lighting(z.brightness, z.speed, &z.palette)?;
         }
-        if self.wired {
+        if self.is_wired() {
             // A wired Quantum 400 (issue #4) is sent only what it needs, once:
             // the lights on if they are off, then the frames. Switching its
             // lights off and on around them, as the 810 is, left it dark or
@@ -971,7 +984,7 @@ mod tests {
             hid: Box::new(Recorder { inner: sim::SimTransport::new(), writes: writes.clone() }),
             pending: Mutex::new(VecDeque::new()),
             simulated: true,
-            wired: true,
+            model: models::lookup(VENDOR_ID, 0x20EE),
         };
         let reports = |w: &Mutex<Vec<(u8, u8)>>| w.lock().unwrap().iter().map(|(r, _)| *r).collect::<Vec<_>>();
         h.set_lights_confirmed(true, CONFIRM_TIMEOUT).unwrap();
@@ -1002,8 +1015,26 @@ mod tests {
         // link to ask about (the Quantum 400 doesn't answer 0x68 at all).
         let mut h = Headset::open_simulated_disconnected();
         assert!(!h.connected().unwrap());
-        h.wired = true;
+        h.model = models::lookup(VENDOR_ID, 0x20EE);
+        assert!(h.is_wired());
         assert!(h.connected().unwrap());
+    }
+
+    #[test]
+    fn the_350_is_not_asked_for_features_it_lacks() {
+        let h = Headset {
+            hid: Box::new(sim::SimTransport::new()),
+            pending: Mutex::new(VecDeque::new()),
+            simulated: true,
+            model: models::lookup(VENDOR_ID, 0x206B),
+        };
+        assert!(h.lacks(models::Feature::NoiseControl));
+        assert!(h.lacks(models::Feature::Lights));
+        assert!(h.lacks(models::Feature::Lighting));
+        assert!(!h.lacks(models::Feature::Reads));
+        assert!(!h.lacks(models::Feature::Sidetone));
+        assert!(!h.is_wired());
+        assert_eq!(h.model().map(|m| m.name), Some("Quantum 350 Wireless"));
     }
 
     #[test]
