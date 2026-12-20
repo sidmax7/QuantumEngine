@@ -365,6 +365,23 @@ const QUANTUM_400: Features = Features {
     ),
 };
 
+/// From the Quantum 350 reports on issues #5 and #8 and the report in this
+/// pull request. Its report descriptor has no noise-control (0x45), lights
+/// (0x4A) or host-name (0x5B) reports, so those are absent on the model; the
+/// link, battery, sidetone, mic, dial, serial and firmware reads answer.
+const QUANTUM_350: Features = Features {
+    reads: Support::from(
+        Status::Reported,
+        "Link, battery, sidetone, mic, dial, serial and firmware answer; noise control, lights and host name aren't in its report descriptor.",
+        "issues #5, #8",
+    ),
+    noise_control: Support::from(Status::Absent, "", "its report descriptor doesn't list 0x45"),
+    sidetone: Support::from(Status::Reported, "", "issues #5, #8"),
+    lights: Support::from(Status::Absent, "", "its report descriptor doesn't list 0x4A"),
+    lighting: Support::from(Status::Absent, "", "it has no lights"),
+    eq: Support::from(Status::Reported, "", "issues #5, #8"),
+};
+
 /// Every model, flagships first.
 pub static MODELS: &[Model] = &[
     Model { name: "Quantum 810 Wireless", family: Flagship, ids: &[0x2069], zones: LOGO_RING, features: Some(QUANTUM_810) },
@@ -389,7 +406,7 @@ pub static MODELS: &[Model] = &[
     Model { name: "Quantum 950X Wireless", family: Flagship, ids: &[0x2141], zones: NONE, features: HEADSET },
     Model { name: "Quantum 950X Wireless for Xbox", family: Flagship, ids: &[0x213E, 0x2140], zones: NONE, features: HEADSET },
     Model { name: "Quantum One", family: Flagship, ids: &[0x1F48, 0x203A, 0x20C2], zones: LOGO_RING_NOTCH, features: HEADSET },
-    Model { name: "Quantum 350 Wireless", family: MidRange, ids: &[0x2047, 0x206B, 0x20B2], zones: NONE, features: HEADSET },
+    Model { name: "Quantum 350 Wireless", family: MidRange, ids: &[0x2047, 0x206B, 0x20B2], zones: NONE, features: Some(QUANTUM_350) },
     Model { name: "Quantum 360 Wireless", family: MidRange, ids: &[0x2115], zones: NONE, features: HEADSET },
     Model { name: "Quantum 360P Console Wireless", family: MidRange, ids: &[0x20AB], zones: NONE, features: HEADSET },
     Model { name: "Quantum 360X Wireless for Xbox", family: MidRange, ids: &[0x20A5, 0x2142], zones: NONE, features: HEADSET },
@@ -499,6 +516,22 @@ mod tests {
         // JBL's files give the 400 and 800 no stereo correction at all.
         assert!(!lookup(VENDOR, 0x20EE).unwrap().has_eq_tuning());
         assert!(!lookup(VENDOR, 0x203E).unwrap().has_eq_tuning());
+    }
+
+    #[test]
+    fn the_350_is_reported_without_noise_control_or_lights() {
+        let m = lookup(VENDOR, 0x206B).expect("the 350 is listed");
+        let f = m.features.expect("a headset has features");
+        assert_eq!(m.name, "Quantum 350 Wireless");
+        assert_eq!(lookup(VENDOR, 0x2047), Some(m));
+        assert_eq!(lookup(VENDOR, 0x20B2), Some(m));
+        assert_eq!(f.reads.status, Status::Reported);
+        assert_eq!(f.noise_control.status, Status::Absent);
+        assert_eq!(f.sidetone.status, Status::Reported);
+        assert_eq!(f.lights.status, Status::Absent);
+        assert_eq!(f.lighting.status, Status::Absent);
+        assert_eq!(f.eq.status, Status::Reported);
+        assert!(!m.verified());
     }
 
     #[test]

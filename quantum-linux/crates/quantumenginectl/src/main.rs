@@ -259,17 +259,31 @@ fn cmd_status(proxy: &HeadsetProxyBlocking, json: bool) -> Result<(), String> {
             println!("headset:   {}", link_note(&link));
             println!("           values below are defaults until it reconnects");
         }
+        let lacks = |f: jbl_quantum::models::Feature| {
+            model.is_some_and(|m| {
+                m.features
+                    .is_some_and(|features| features.get(f).status == jbl_quantum::models::Status::Absent)
+            })
+        };
         if model.is_some_and(|m| m.family == jbl_quantum::models::Family::Wired) {
             println!("power:     wired (no battery or noise control)");
         } else {
             println!("battery:   {battery}%");
-            println!("anc:       {anc}");
+            if !lacks(jbl_quantum::models::Feature::NoiseControl) {
+                println!("anc:       {anc}");
+            }
         }
-        println!("sidetone:  {sidetone}");
+        if !lacks(jbl_quantum::models::Feature::Sidetone) {
+            println!("sidetone:  {sidetone}");
+        }
         println!("mic:       {}", if mic_active { "active" } else { "inactive" });
         println!("dial:      {dial} ({})", dial_label(dial));
-        println!("lights:    {}", if lights_on { "on" } else { "off" });
-        println!("paired to: {device_name}");
+        if !lacks(jbl_quantum::models::Feature::Lights) {
+            println!("lights:    {}", if lights_on { "on" } else { "off" });
+        }
+        if !device_name.is_empty() {
+            println!("paired to: {device_name}");
+        }
         println!("serial:    {serial}");
         println!("firmware:  {}", firmware.join(", "));
         if let Some(m) = model {
