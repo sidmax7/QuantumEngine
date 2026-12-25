@@ -24,6 +24,8 @@ export const api = {
   onState: events.stateEvent.listen,
   setAnc: (mode: string) => unwrap(commands.setAnc(mode)),
   setSidetone: (level: string) => unwrap(commands.setSidetone(level)),
+  setMicMuted: (muted: boolean) => unwrap(commands.setMicMuted(muted)),
+  setAutoOff: (minutes: number) => unwrap(commands.setAutoOff(minutes)),
   setLights: (on: boolean) => unwrap(commands.setLights(on)),
   lighting: () => commands.lighting(),
   applyLighting: (lighting: LightingDto) => unwrap(commands.applyLighting(lighting)),

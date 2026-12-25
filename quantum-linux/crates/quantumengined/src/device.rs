@@ -7,7 +7,8 @@
 //! State comes from three places:
 //! * a full read when the headset (re)connects;
 //! * device events, which cover the physical controls and our own writes;
-//! * a slow poll of the connection and sidetone, which have no events.
+//! * a slow poll of the connection and sidetone, which have no events (on a
+//!   650 they do, but its button can announce a state twice, once wrongly).
 //!
 //! Per the library docs, nothing is ever re-read in response to an event:
 //! reading the battery or the lights state makes the device send another one.
@@ -43,6 +44,10 @@ pub enum Command {
     Sidetone(Sidetone, Reply<Sidetone>),
     Lights(bool, Reply<bool>),
     Lighting(Vec<ZoneLighting>, Reply<()>),
+    /// Mutes the microphone on the headset.
+    MicMute(bool, Reply<bool>),
+    /// Minutes without sound before the headset switches off, 0 for never.
+    AutoOff(u16, Reply<u16>),
     /// Reads what an unverified model answers to, as a report to paste into an
     /// issue. Reads only.
     Probe(Reply<String>),
@@ -59,6 +64,8 @@ impl Command {
             Command::Sidetone(_, r) => drop(r.send(Err(err))),
             Command::Lights(_, r) => drop(r.send(Err(err))),
             Command::Lighting(_, r) => drop(r.send(Err(err))),
+            Command::MicMute(_, r) => drop(r.send(Err(err))),
+            Command::AutoOff(_, r) => drop(r.send(Err(err))),
             Command::Probe(r) => drop(r.send(Err(err))),
             Command::SetUnverified(_, _, r) => drop(r.send(Err(err))),
         }
@@ -88,6 +95,8 @@ pub enum Pending {
     Sidetone(Sidetone),
     Lights(bool),
     Lighting,
+    MicMute(bool),
+    AutoOff(u16),
 }
 
 /// A device from the same vendor that isn't verified.
@@ -125,9 +134,20 @@ pub const FEATURES: [&str; 3] = ["anc", "sidetone", "lights"];
 pub struct Snapshot {
     pub link: Link,
     pub battery: Option<u8>,
+    /// Whether it is charging, on a model that says.
+    pub charging: Option<bool>,
     pub anc: Option<Anc>,
     pub sidetone: Option<Sidetone>,
     pub mic_active: Option<bool>,
+    /// Whether the boom microphone is attached, on a model where it comes off.
+    pub mic_present: Option<bool>,
+    /// Whether the headset muted its microphone, on a model that says and can
+    /// be told to.
+    pub mic_muted: Option<bool>,
+    /// Minutes without sound before the headset switches off (0 is never), and
+    /// what it can be set to; nothing on a model without the setting.
+    pub auto_off: Option<u16>,
+    pub auto_off_choices: &'static [u16],
     pub dial: Option<u8>,
     pub lights_on: Option<bool>,
     pub device_name: String,
@@ -160,7 +180,7 @@ pub fn run(shared: Shared, commands: Receiver<Command>, repaint: impl Fn()) {
                 worker.loose.set(false);
                 worker.update(|s| {
                     s.unverified = None;
-                    s.model_id = format!("{:04x}:{:04x}", jbl_quantum::VENDOR_ID, jbl_quantum::PRODUCT_ID);
+                    s.model_id = headset.id();
                 });
                 match worker.serve(&headset) {
                     Flow::Exit => return,
@@ -284,6 +304,20 @@ impl<F: Fn()> Worker<F> {
     fn update(&self, f: impl FnOnce(&mut Snapshot)) {
         f(&mut self.shared.lock().unwrap());
         (self.repaint)();
+    }
+
+    /// Like [`Worker::update`] for a value read again and again, without
+    /// telling every client each time it is the same.
+    fn update_if_changed(&self, f: impl FnOnce(&mut Snapshot)) {
+        let changed = {
+            let mut s = self.shared.lock().unwrap();
+            let before = (s.sidetone, s.mic_muted, s.mic_active);
+            f(&mut s);
+            before != (s.sidetone, s.mic_muted, s.mic_active)
+        };
+        if changed {
+            (self.repaint)();
+        }
     }
 
     fn serve(&self, h: &Headset) -> Flow {
@@ -457,6 +491,9 @@ impl<F: Fn()> Worker<F> {
             }
 
             if let Some(event) = h.next_event_timeout(EVENT_WAIT)? {
+                if matches!(event, Event::Link(_)) {
+                    next_poll = Instant::now();
+                }
                 self.update(|s| apply_event(s, event));
             }
 
@@ -469,9 +506,16 @@ impl<F: Fn()> Worker<F> {
                 } else if connected && !h.is_wired() && !h.lacks(Feature::Sidetone) {
                     // Sidetone has no event. Reading it has no side effects.
                     match h.sidetone() {
-                        Ok(sidetone) => self.update(|s| s.sidetone = Some(sidetone)),
+                        Ok(sidetone) => self.update_if_changed(|s| s.sidetone = Some(sidetone)),
+                        // A 650 that was just switched off; the next look says so.
+                        Err(Error::Timeout(_)) => {}
                         Err(e) if !self.loose.get() => return Err(e),
                         Err(_) => {}
+                    }
+                    if h.has_mic_mute() {
+                        if let Ok(muted) = h.mic_muted() {
+                            self.update_if_changed(|s| apply_event(s, Event::MicMuted(muted)));
+                        }
                     }
                 }
             }
@@ -482,7 +526,9 @@ impl<F: Fn()> Worker<F> {
     /// its last known values, which would look live, so only the identity
     /// fields are kept then.
     fn refresh(&self, h: &Headset, connected: bool) -> Result<(), Error> {
-        if connected && self.loose.get() {
+        // A model that lacks something is never asked for all of it at once.
+        let partial = self.loose.get() || Feature::ALL.iter().any(|&f| h.lacks(f));
+        if connected && partial {
             // An unverified model need not answer everything; keep what it does.
             // A wired one has no battery or noise control to ask about.
             let wireless = !h.is_wired();
@@ -496,6 +542,9 @@ impl<F: Fn()> Worker<F> {
             let anc = noise_control.then(|| h.anc().ok()).flatten();
             let sidetone = has_sidetone.then(|| h.sidetone().ok()).flatten();
             let (mic_active, dial) = (h.mic_active().ok(), h.dial().ok());
+            let charging = wireless.then(|| h.charging().ok().flatten()).flatten();
+            let (mic_present, mic_muted) = (h.mic_present().ok(), h.mic_muted().ok());
+            let (auto_off, auto_off_choices) = (h.auto_off().ok(), h.auto_off_choices());
             let lights_on = lights.then(|| h.lights_on().ok()).flatten();
             // The paired host's name (0x5B) is a wireless link's; a wired
             // model's report descriptor doesn't declare it at all.
@@ -506,6 +555,7 @@ impl<F: Fn()> Worker<F> {
                 ("noise control", noise_control && anc.is_none()),
                 ("sidetone", has_sidetone && sidetone.is_none()),
                 ("microphone", mic_active.is_none()),
+                ("automatic power-off", !auto_off_choices.is_empty() && auto_off.is_none()),
                 ("dial", dial.is_none()),
                 ("lights", lights && lights_on.is_none()),
                 ("serial", serial.is_none()),
@@ -517,9 +567,14 @@ impl<F: Fn()> Worker<F> {
             self.update(|s| {
                 s.link = Link::Ready;
                 s.battery = battery;
+                s.charging = charging;
                 s.anc = anc;
                 s.sidetone = sidetone;
                 s.mic_active = mic_active;
+                s.mic_present = mic_present;
+                s.mic_muted = mic_muted;
+                s.auto_off = auto_off;
+                s.auto_off_choices = auto_off_choices;
                 s.dial = dial;
                 s.lights_on = lights_on;
                 s.device_name = device_name.unwrap_or_default();
@@ -542,7 +597,11 @@ impl<F: Fn()> Worker<F> {
                 s.firmware = st.firmware;
             });
         } else {
-            let (serial, firmware) = (h.serial()?, h.firmware()?);
+            let (serial, firmware) = if partial {
+                (h.serial().unwrap_or_default(), h.firmware().unwrap_or_default())
+            } else {
+                (h.serial()?, h.firmware()?)
+            };
             self.update(|s| {
                 *s = Snapshot {
                     link: Link::HeadsetOff,
@@ -566,6 +625,8 @@ impl<F: Fn()> Worker<F> {
             Command::Anc(..) => Some("anc"),
             Command::Sidetone(..) => Some("sidetone"),
             Command::Lights(..) | Command::Lighting(..) => Some("lights"),
+            // Only a model this crate knows has these at all.
+            Command::MicMute(..) | Command::AutoOff(..) => None,
             Command::Probe(_) | Command::SetUnverified(..) => None,
         };
         if let Some(why) = feature.and_then(|f| self.denied(f)) {
@@ -603,6 +664,16 @@ impl<F: Fn()> Worker<F> {
             Command::Lights(on, reply) => {
                 self.update(|s| s.pending = Some(Pending::Lights(on)));
                 self.finish(reply, h.set_lights_confirmed(on, CONFIRM_TIMEOUT), |s, on| s.lights_on = Some(on))
+            }
+            Command::MicMute(muted, reply) => {
+                self.update(|s| s.pending = Some(Pending::MicMute(muted)));
+                self.finish(reply, h.set_mic_muted_confirmed(muted, CONFIRM_TIMEOUT), |s, muted| {
+                    apply_event(s, Event::MicMuted(muted));
+                })
+            }
+            Command::AutoOff(minutes, reply) => {
+                self.update(|s| s.pending = Some(Pending::AutoOff(minutes)));
+                self.finish(reply, h.set_auto_off_confirmed(minutes, CONFIRM_TIMEOUT), |s, m| s.auto_off = Some(m))
             }
             Command::Lighting(zones, reply) => {
                 self.update(|s| s.pending = Some(Pending::Lighting));
@@ -657,7 +728,22 @@ fn apply_event(s: &mut Snapshot, event: Event) {
         Event::Lights(on) => s.lights_on = Some(on),
         Event::Battery(pct) => s.battery = Some(pct),
         Event::Dial(pos) => s.dial = Some(pos),
-        Event::Bluetooth(_) | Event::Unknown { .. } => {}
+        Event::Power { percent, charging } => {
+            s.battery = Some(percent);
+            s.charging = Some(charging);
+        }
+        Event::MicMuted(muted) => {
+            s.mic_muted = Some(muted);
+            s.mic_active = Some(!muted && s.mic_present.unwrap_or(true));
+        }
+        Event::MicPresent(present) => {
+            s.mic_present = Some(present);
+            s.mic_active = Some(present && !s.mic_muted.unwrap_or(false));
+        }
+        Event::Sidetone(level) => s.sidetone = Some(level),
+        Event::AutoOff(minutes) => s.auto_off = Some(minutes),
+        // The connection is read afresh, along with everything else.
+        Event::Link(_) | Event::Bluetooth(_) | Event::Unknown { .. } => {}
     }
 }
 
@@ -743,6 +829,57 @@ mod tests {
 
         drop(tx);
         assert!(thread.join().unwrap());
+    }
+
+    /// A 650 is served without opting in, minus what it doesn't have, and
+    /// takes the settings only it has.
+    #[test]
+    fn a_650_is_served_with_what_it_has() {
+        let shared = Shared::default();
+        let (tx, rx) = channel();
+        let shared_for_worker = shared.clone();
+        let thread = std::thread::spawn(move || {
+            let w = worker(rx, shared_for_worker, false);
+            matches!(w.serve(&Headset::open_simulated_650()), Flow::Exit)
+        });
+
+        let (reply, answer) = mpsc::channel();
+        tx.send(Command::MicMute(true, reply)).unwrap();
+        assert!(answer.recv_timeout(Duration::from_secs(5)).unwrap().unwrap());
+        let (reply, answer) = mpsc::channel();
+        tx.send(Command::AutoOff(120, reply)).unwrap();
+        assert_eq!(answer.recv_timeout(Duration::from_secs(5)).unwrap().unwrap(), 120);
+        {
+            let s = shared.lock().unwrap();
+            assert_eq!(s.link, Link::Ready);
+            assert_eq!((s.battery, s.charging), (Some(80), Some(false)));
+            assert_eq!((s.mic_muted, s.mic_active), (Some(true), Some(false)));
+            assert_eq!((s.auto_off, s.auto_off_choices), (Some(120), &[0, 30, 60, 120][..]));
+            assert_eq!((s.anc, s.lights_on), (None, None));
+            assert_eq!(s.firmware, ["25.30.12"]);
+            assert_eq!(s.error, None);
+        }
+        let (reply, answer) = mpsc::channel();
+        tx.send(Command::Anc(Anc::On, reply)).unwrap();
+        assert!(matches!(answer.recv_timeout(Duration::from_secs(5)).unwrap(), Err(Error::Invalid(m)) if m.contains("no noise control")));
+
+        drop(tx);
+        assert!(thread.join().unwrap());
+    }
+
+    #[test]
+    fn a_removed_or_muted_microphone_is_not_live() {
+        let mut s = Snapshot::default();
+        apply_event(&mut s, Event::MicMuted(false));
+        assert_eq!(s.mic_active, Some(true));
+        apply_event(&mut s, Event::MicPresent(false));
+        assert_eq!(s.mic_active, Some(false));
+        apply_event(&mut s, Event::MicMuted(false));
+        assert_eq!(s.mic_active, Some(false));
+        apply_event(&mut s, Event::MicPresent(true));
+        assert_eq!(s.mic_active, Some(true));
+        apply_event(&mut s, Event::MicMuted(true));
+        assert_eq!(s.mic_active, Some(false));
     }
 
     #[test]

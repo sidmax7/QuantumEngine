@@ -28,11 +28,30 @@ pub fn find() -> Result<Option<Output>, String> {
     Ok(find_in(&pwgraph::dump()?))
 }
 
+/// The PipeWire node of the headset's microphone, if a headset is plugged in.
+pub fn find_microphone() -> Result<Option<u64>, String> {
+    Ok(microphone_in(&pwgraph::dump()?))
+}
+
+fn microphone_in(objects: &[Value]) -> Option<u64> {
+    headset_cards(objects).into_iter().find_map(|(device, ..)| nodes_of(objects, device, "Audio/Source").first().map(|n| n.0))
+}
+
 /// [`find`] over an already dumped graph.
 ///
 /// A headset with several outputs (the 810's Game and Chat) gets its game
 /// output; one with a single output, such as the Quantum 400's, gets that.
 pub fn find_in(objects: &[Value]) -> Option<Output> {
+    headset_cards(objects).into_iter().find_map(|(device, model, card)| {
+        let sinks = nodes_of(objects, device, "Audio/Sink");
+        let (id, name, profile) = sinks.iter().find(|s| s.2.contains("game")).or(sinks.first())?;
+        Some(Output { model, card, profile: profile.to_string(), node_name: name.to_string(), node_id: *id })
+    })
+}
+
+/// The sound cards that are catalogued headsets: PipeWire device, model and
+/// ALSA card name.
+fn headset_cards(objects: &[Value]) -> Vec<(u64, &'static Model, String)> {
     let mut devices: Vec<(u64, &'static Model, String)> = objects
         .iter()
         .filter_map(|o| {
@@ -47,25 +66,26 @@ pub fn find_in(objects: &[Value]) -> Option<Output> {
         })
         .collect();
     devices.sort_by_key(|d| d.0);
+    devices
+}
 
-    devices.into_iter().find_map(|(device, model, card)| {
-        let mut sinks: Vec<(u64, &str, &str)> = objects
-            .iter()
-            .filter_map(|o| {
-                if o["type"] != "PipeWire:Interface:Node" {
-                    return None;
-                }
-                let props = o.pointer("/info/props")?;
-                if props["media.class"] != "Audio/Sink" || props["device.id"].as_u64() != Some(device) {
-                    return None;
-                }
-                Some((o["id"].as_u64()?, props["node.name"].as_str()?, props["device.profile.name"].as_str()?))
-            })
-            .collect();
-        sinks.sort_by_key(|s| s.0);
-        let (id, name, profile) = sinks.iter().find(|s| s.2.contains("game")).or(sinks.first())?;
-        Some(Output { model, card, profile: profile.to_string(), node_name: name.to_string(), node_id: *id })
-    })
+/// The nodes of one class a sound card has: id, name and profile.
+fn nodes_of<'a>(objects: &'a [Value], device: u64, class: &str) -> Vec<(u64, &'a str, &'a str)> {
+    let mut nodes: Vec<(u64, &str, &str)> = objects
+        .iter()
+        .filter_map(|o| {
+            if o["type"] != "PipeWire:Interface:Node" {
+                return None;
+            }
+            let props = o.pointer("/info/props")?;
+            if props["media.class"] != class || props["device.id"].as_u64() != Some(device) {
+                return None;
+            }
+            Some((o["id"].as_u64()?, props["node.name"].as_str()?, props["device.profile.name"].as_str()?))
+        })
+        .collect();
+    nodes.sort_by_key(|n| n.0);
+    nodes
 }
 
 /// `0x2069` as the number it is.
@@ -121,6 +141,22 @@ mod tests {
         assert_eq!(o.model.name, "Quantum 400");
         assert_eq!((o.card.as_str(), o.profile.as_str()), ("Quantum 400", "analog-stereo"));
         assert_eq!(o.node_name, "alsa_output.usb-JBL_Quantum_400_20160406.1-00.analog-stereo");
+    }
+
+    /// The Quantum 650, as PipeWire lists it on a real machine: one stereo
+    /// output and a mono microphone.
+    #[test]
+    fn the_650_gets_its_only_output_and_its_microphone() {
+        let mut graph = vec![
+            device(60, "0x0ecb", "0x2125", "JBL Quantum 650 Wireless"),
+            sink(80, 60, "alsa_output.usb-650.analog-stereo", "analog-stereo"),
+            sink(81, 60, "alsa_input.usb-650.mono-fallback", "mono-fallback"),
+        ];
+        graph[2]["info"]["props"]["media.class"] = json!("Audio/Source");
+        let o = find_in(&graph).unwrap();
+        assert_eq!((o.model.name, o.profile.as_str(), o.node_id), ("Quantum 650 Wireless", "analog-stereo", 80));
+        assert_eq!(microphone_in(&graph), Some(81));
+        assert_eq!(microphone_in(&quantum_810()), None);
     }
 
     #[test]

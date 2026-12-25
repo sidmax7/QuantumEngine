@@ -4,14 +4,15 @@
 
 # QuantumEngine
 
-Control a **JBL Quantum 810 Wireless** headset on Linux: noise cancelling,
-TalkThru, sidetone, lighting and EQ. There's a desktop app, a tray icon, a
-Plasma widget and a command-line tool, and no Windows or vendor software is
-needed.
+Control a **JBL Quantum 810 Wireless** or **Quantum 650 Wireless** headset on
+Linux: noise cancelling, TalkThru, sidetone, lighting and EQ. There's a desktop
+app, a tray icon, a Plasma widget and a command-line tool, and no Windows or
+vendor software is needed.
 
-A small background service talks to the USB dongle (`0ecb:2069`) directly;
-everything else talks to the service. The protocol was reverse-engineered from
-the device and every command was checked on real hardware.
+A small background service talks to the USB dongle (`0ecb:2069` or `0ecb:2125`)
+directly; everything else talks to the service. The protocol was
+reverse-engineered from the device and every command was checked on real
+hardware.
 
 ## Features
 
@@ -21,6 +22,9 @@ the device and every command was checked on real hardware.
 | Noise control: Off / ANC / TalkThru | ✓ | ✓ |
 | Sidetone: Off / Low / Mid / High | ✓ | ✓ |
 | Lights on/off | ✓ | ✓ |
+| Mute the microphone on the headset (650) | ✓ | ✓ `mute` |
+| Automatic power-off: never / 30 / 60 / 120 minutes (650) | ✓ | ✓ `auto-off` |
+| Charging state (650) | ✓ | ✓ |
 | Lighting colours, speed, brightness, effect (logo and ring) | ✓ | ✓ |
 | Microphone live/muted, game/chat dial | ✓ (live) | ✓ |
 | Live event stream | — | ✓ `watch` |
@@ -34,13 +38,18 @@ the device and every command was checked on real hardware.
 been found yet.
 - Spatial sound on the headset itself (QuantumEngine renders
   [virtual surround](#virtual-surround) on the PC instead, as JBL's app does)
-- Auto-off timer
-- Charging state
+- Auto-off timer and charging state on the 810
 - The headset's own hardware volume over the dongle. The [volume](#volume)
   control sets the PC's volume for the headset's output instead.
 
-**Only the Quantum 810 Wireless is verified.** Other Quantum models may use a
-different protocol, so QuantumEngine never sends them anything until you say so:
+**The Quantum 650 Wireless** has no noise control or lights, so those are left
+out for it. Its own mute button mutes the desktop's microphone too. A packaged
+hwdb entry (`udev/70-jbl-quantum.hwdb`) is needed for that button to work at all
+on Plasma: the headset holds a "phone mute" key down while it is muted, which
+Plasma repeats, switching the microphone on and off some 25 times a second.
+
+**Only the Quantum 810 and 650 Wireless are verified.** Other Quantum models may
+use a different protocol, so QuantumEngine never sends them anything until you say so:
 it shows an unverified Harman dongle, lets you check it with reads only, and
 only then lets you use it and allow noise control, sidetone and lights one at a
 time. Open the **Device** tab, or run `quantumenginectl unverified`. The
@@ -85,6 +94,8 @@ sudo install -Dm755 target/release/quantumengine target/release/quantumengined \
   target/release/quantumenginectl -t /usr/local/bin/
 
 sudo install -Dm644 udev/70-jbl-quantum.rules /etc/udev/rules.d/70-jbl-quantum.rules
+sudo install -Dm644 udev/70-jbl-quantum.hwdb /etc/udev/hwdb.d/70-jbl-quantum.hwdb
+sudo systemd-hwdb update
 sudo udevadm control --reload
 ```
 
@@ -301,8 +312,10 @@ earcups always show the same thing.
 
 ## Troubleshooting
 
-- **"no JBL Quantum 810 dongle found"**: the dongle isn't plugged in. Check with
-  `lsusb | grep 0ecb:2069`.
+- **"no supported JBL Quantum headset found"**: the dongle isn't plugged in.
+  Check with `lsusb | grep 0ecb`.
+- **A muted Quantum 650 flickers between muted and live**: the hwdb entry isn't
+  in effect. Run `sudo systemd-hwdb update` and replug the dongle.
 - **"cannot access the dongle"**: the udev rule is missing, or the dongle wasn't
   replugged after you installed it.
 - **"the dongle is connected but the headset is not"**: the dongle is fine,
@@ -322,7 +335,7 @@ npm --prefix ui ci
 npm --prefix ui run dev     # http://localhost:1420/?scenario=ready
 ```
 
-Other scenarios are `update`, `low`, `off`, `nodongle`, `noaccess` and
+Other scenarios are `q650`, `update`, `low`, `off`, `nodongle`, `noaccess` and
 `down`. Add `&section=lights`, `eq` or `device` to open another section. To
 run the real window against the dev server, leave that running and use
 `cargo run -p quantumengine` (debug builds load the dev server).

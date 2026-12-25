@@ -21,9 +21,14 @@ const draft = computed(() => app.draft);
 
 const ANC_LABELS: Record<string, string> = { off: "Off", on: "ANC", talkthru: "TalkThru" };
 
-const noiseReading = computed(() =>
-  !app.hasNoiseControl ? "None" : ready.value ? (ANC_LABELS[h.value.anc] ?? "—") : "—",
-);
+const SIDETONE_LABELS: Record<string, string> = { off: "Off", low: "Low", mid: "Mid", high: "High" };
+
+/** The Sound callout: noise control, or sidetone on a model without it. */
+const soundLabel = computed(() => (app.hasNoiseControl ? "Noise control" : "Sidetone"));
+const soundReading = computed(() => {
+  if (!ready.value) return "—";
+  return (app.hasNoiseControl ? ANC_LABELS[h.value.anc] : SIDETONE_LABELS[h.value.sidetone]) ?? "—";
+});
 const micReading = computed(() => (ready.value ? (h.value.micActive ? "Live" : "Muted") : "—"));
 const eqReading = computed(() => {
   if (!app.serviceUp) return "—";
@@ -340,8 +345,8 @@ const CY = 170;
         @focus="hovered = 'sound'"
         @blur="hovered = null"
       >
-        <span class="what">Noise control</span>
-        <span class="reading">{{ noiseReading }}</span>
+        <span class="what">{{ soundLabel }}</span>
+        <span class="reading">{{ soundReading }}</span>
       </button>
       <button
         class="callout tr"

@@ -4,7 +4,8 @@
 
 # QuantumEngine for Linux
 
-Unofficial Linux control software for the **JBL Quantum 810 Wireless** headset.
+Unofficial Linux control software for the **JBL Quantum 810 Wireless** and
+**JBL Quantum 650 Wireless** headsets.
 You get noise cancelling, TalkThru, sidetone and RGB lighting without Windows or
 JBL's QuantumENGINE app.
 
@@ -29,8 +30,10 @@ the app, widget and CLI talk to it over D-Bus. No Windows or vendor software nee
 - Equalizer: JBL headset tuning (Quantum 810) and 19 sound profiles, on any listed headset
 - Volume, with a boost up to 150%
 - Virtual 7.1 surround sound
+- On the Quantum 650, which has no noise control or lights: mute the microphone,
+  set the automatic power-off, and see whether it is charging
 
-Auto-off timer and hardware volume aren't supported over the dongle.
+Hardware volume isn't supported over the dongle, nor is the 810's auto-off timer.
 
 > **RGB lighting is still under development.** Setting colours, brightness and
 > effects on the headset works, but the app's lighting editor and the headset
@@ -62,7 +65,7 @@ Auto-off timer and hardware volume aren't supported over the dongle.
 | Quantum 520X Wireless for Xbox | `0ecb:21a7` `0ecb:21a9` | Mid-range | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ |
 | Quantum 600 | `0ecb:1f46` `0ecb:203c` | Mid-range | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ |
 | Quantum 610 Wireless | `0ecb:205c` | Mid-range | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ |
-| Quantum 650 Wireless | `0ecb:2125` `0ecb:2126` | Mid-range | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ |
+| Quantum 650 Wireless | `0ecb:2125` `0ecb:2126` | Mid-range | ✅ Also charging, microphone mute and automatic power-off. Tested through the dongle; not yet on the USB-C cable. | ➖ (the headset says it has none) | ✅ | ➖ (it has no lights) | ➖ (it has no lights) | ✅ |
 | Quantum 650X Wireless for Xbox | `0ecb:213b` `0ecb:213d` | Mid-range | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ |
 | Quantum 50C | `0ecb:2112` | Wired | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ |
 | Quantum 300 | `0ecb:1f52` | Wired | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ |
@@ -82,10 +85,11 @@ and send the results with the
 [model report form](https://github.com/sidmax7/QuantumEngine/issues/new?template=model-report.yml).
 Each report updates that model's row.
 
-Only the 810 has been tested. Other models might share the protocol, share part
-of it, or not share it at all, and there is no way to know without trying. So
-QuantumEngine doesn't ignore them and doesn't guess either: if it finds another
-Harman headset dongle, the window's **Device** tab offers to check it, safely:
+Only the 810 and 650 have been tested. Other models might share the protocol,
+share part of it, or not share it at all, and there is no way to know without
+trying. So QuantumEngine doesn't ignore them and doesn't guess either: if it
+finds another Harman headset dongle, the window's **Device** tab offers to check
+it, safely:
 
 1. **Check what it answers.** Reads only. Nothing is written to the headset.
    You get a plain-text report to paste into an issue, which is how a model
@@ -138,6 +142,8 @@ sudo install -Dm755 target/release/quantumengine target/release/quantumengined \
   target/release/quantumenginectl -t /usr/local/bin/
 
 sudo install -Dm644 udev/70-jbl-quantum.rules /etc/udev/rules.d/70-jbl-quantum.rules
+sudo install -Dm644 udev/70-jbl-quantum.hwdb /etc/udev/hwdb.d/70-jbl-quantum.hwdb
+sudo systemd-hwdb update
 sudo udevadm control --reload
 ```
 
@@ -171,8 +177,12 @@ quantum-linux/
 
 The dongle exposes a vendor-specific HID interface. Settings are read and
 written with HID feature reports, and the headset sends events when you use its
-physical controls. The protocol was worked out on Linux from the device itself,
-and every command the tools send has been tested on real hardware.
+physical controls. The 810's protocol was worked out on Linux from the device
+itself. The 650 has one of its own, described in
+`crates/jbl-quantum/src/envelope.rs`, which owes a lot to
+[jblq-650-linux](https://github.com/mniceas/jblq-650-linux) and
+[Quantum650Control](https://github.com/SnUsOeDoW/Quantum650Control). Every
+command the tools send has been tested on real hardware.
 
 The firmware-update commands aren't defined anywhere in the code, so no bug in
 these tools can reach them.

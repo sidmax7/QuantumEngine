@@ -7,6 +7,7 @@ import { ExternalLink } from "lucide-vue-next";
 import { api } from "../api";
 import { useApp } from "../stores/app";
 import PanelField from "./PanelField.vue";
+import SegmentedControl from "./SegmentedControl.vue";
 import UnverifiedPanel from "./UnverifiedPanel.vue";
 import ToggleSwitch from "./ToggleSwitch.vue";
 
@@ -25,12 +26,18 @@ const rows = computed(() => [
         { name: "Support", value: model.value.verified ? "Verified" : "Unverified, see above" },
       ]
     : []),
-  { name: "Paired as", value: known.value ? h.value.deviceName || "—" : "—" },
+  // Some models have no name for the computer (Quantum 650).
+  ...(known.value && !h.value.deviceName ? [] : [{ name: "Paired as", value: h.value.deviceName || "—" }]),
   { name: "Serial", value: known.value ? h.value.serial || "—" : "—" },
   { name: "Firmware", value: known.value && h.value.firmware.length ? h.value.firmware.join(" · ") : "—" },
   { name: "Window", value: app.info.version || "—" },
   { name: "Service", value: u.value.serviceVersion || "—" },
 ]);
+
+const autoOff = computed(() =>
+  h.value.autoOffChoices.map((m) => ({ value: String(m), label: m === 0 ? "Never" : `${m} min` })),
+);
+const autoOffPending = computed(() => (app.pending?.startsWith("autooff:") ? app.pending.slice("autooff:".length) : null));
 
 const checking = computed(() => app.pending === "update:check" || (u.value.busy && !u.value.available));
 const updateLine = computed(() => {
@@ -57,10 +64,25 @@ async function openProject() {
           <dd class="num">{{ r.value }}</dd>
         </div>
       </dl>
-      <p v-if="known && h.firmware.length" class="note">
+      <p v-if="known && h.firmware.length > 1" class="note">
         The headset reports {{ h.firmware.length }} firmware versions without saying which part of it each one
         belongs to, so they're listed in the order it sends them.
       </p>
+    </PanelField>
+
+    <PanelField
+      v-if="app.ready && autoOff.length"
+      title="Automatic power-off"
+      hint="How long the headset waits without sound before it switches itself off."
+    >
+      <SegmentedControl
+        label="Automatic power-off"
+        :options="autoOff"
+        :value="String(h.autoOff)"
+        :pending="autoOffPending"
+        :disabled="app.locked"
+        @select="(minutes) => app.setAutoOff(Number(minutes))"
+      />
     </PanelField>
 
     <PanelField

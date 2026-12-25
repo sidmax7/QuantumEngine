@@ -22,9 +22,14 @@ const EMPTY_STATE: StateDto = {
     link: "no_dongle",
     linkDetail: "",
     battery: 0,
+    charging: false,
     anc: "",
     sidetone: "",
     micActive: false,
+    canMuteMic: false,
+    micMuted: false,
+    autoOff: 0,
+    autoOffChoices: [],
     dial: 8,
     lightsOn: false,
     deviceName: "",
@@ -233,6 +238,8 @@ export const useApp = defineStore("app", () => {
 
   const setAnc = (mode: string) => run(`anc:${mode}`, () => api.setAnc(mode));
   const setSidetone = (level: string) => run(`sidetone:${level}`, () => api.setSidetone(level));
+  const setMicMuted = (muted: boolean) => run(`mic:${muted}`, () => api.setMicMuted(muted));
+  const setAutoOff = (minutes: number) => run(`autooff:${minutes}`, () => api.setAutoOff(minutes));
   const setLights = (on: boolean) => run(`lights:${on}`, () => api.setLights(on));
   const setEqEnabled = (on: boolean) => run(`eq:${on}`, () => api.setEqEnabled(on));
   const setEqProfile = (name: string) => run(`eqprofile:${name}`, () => api.setEqProfile(name));
@@ -305,6 +312,8 @@ export const useApp = defineStore("app", () => {
     importProfile,
     setAnc,
     setSidetone,
+    setMicMuted,
+    setAutoOff,
     setLights,
     setEqEnabled,
     setEqProfile,

@@ -25,6 +25,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::info,
             commands::set_anc,
             commands::set_sidetone,
+            commands::set_mic_muted,
+            commands::set_auto_off,
             commands::set_lights,
             commands::lighting,
             commands::apply_lighting,

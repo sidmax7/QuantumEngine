@@ -11,6 +11,7 @@ mod brir;
 mod dbus_service;
 mod device;
 mod eq;
+mod mic;
 mod notifier;
 mod output;
 mod pwgraph;
@@ -70,8 +71,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             None
         }
     };
+    let mic_refresh = mic::spawn(shared.clone());
     notifier.set(move || {
         dbus_refresh();
+        mic_refresh();
         if let Some(refresh) = &tray_refresh {
             refresh();
         }

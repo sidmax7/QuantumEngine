@@ -154,12 +154,22 @@ pub struct HeadsetDto {
     /// Why the dongle can't be opened, when `link` is `"no_access"`.
     pub link_detail: String,
     pub battery: u8,
+    /// Always false on a model that doesn't say.
+    pub charging: bool,
     /// `"off"` | `"on"` | `"talkthru"`.
     pub anc: String,
     /// `"off"` | `"low"` | `"mid"` | `"high"`.
     pub sidetone: String,
     /// Boom down and not muted.
     pub mic_active: bool,
+    /// Whether the headset can be told to mute its microphone, and so whether
+    /// `micMuted` means anything.
+    pub can_mute_mic: bool,
+    pub mic_muted: bool,
+    /// Minutes without sound before the headset switches off; 0 is never.
+    pub auto_off: u16,
+    /// What `autoOff` can be set to, or empty on a model without the setting.
+    pub auto_off_choices: Vec<u16>,
     /// 0 (full chat) to 16 (full game).
     pub dial: u8,
     pub lights_on: bool,
@@ -226,9 +236,14 @@ impl Default for StateDto {
                 link: "no_dongle".into(),
                 link_detail: String::new(),
                 battery: 0,
+                charging: false,
                 anc: String::new(),
                 sidetone: String::new(),
                 mic_active: false,
+                can_mute_mic: false,
+                mic_muted: false,
+                auto_off: 0,
+                auto_off_choices: Vec::new(),
                 dial: 8,
                 lights_on: false,
                 device_name: String::new(),

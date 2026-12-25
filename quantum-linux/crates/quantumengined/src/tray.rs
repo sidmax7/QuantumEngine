@@ -12,6 +12,7 @@ use crate::device::{self, Link, Shared, Snapshot};
 use crate::eq::{self, profiles::Correction};
 use crate::surround;
 use crate::update;
+use jbl_quantum::models::{self, Feature, Status};
 use jbl_quantum::Anc;
 use ksni::blocking::{Handle, TrayMethods};
 use ksni::menu::{CheckmarkItem, RadioGroup, RadioItem, StandardItem, SubMenu};
@@ -102,29 +103,8 @@ impl ksni::Tray for QuantumTray {
     fn menu(&self) -> Vec<MenuItem<Self>> {
         let snap = self.snap();
         let mut items = update_items(&self.updater.state());
+        items.extend(headset_items(&snap));
         items.extend([
-            SubMenu {
-                label: "Noise control".into(),
-                submenu: vec![anc_radio_group(&snap)],
-                ..Default::default()
-            }
-            .into(),
-            SubMenu {
-                label: "Sidetone".into(),
-                submenu: vec![sidetone_radio_group(&snap)],
-                ..Default::default()
-            }
-            .into(),
-            CheckmarkItem {
-                label: "Lights".into(),
-                checked: snap.lights_on.unwrap_or(false),
-                activate: Box::new(|this: &mut Self| {
-                    let now = this.shared.lock().unwrap().lights_on.unwrap_or(false);
-                    this.send(device::Command::Lights(!now, device::no_reply()));
-                }),
-                ..Default::default()
-            }
-            .into(),
             eq_menu(&self.eq.state()),
             CheckmarkItem {
                 label: "Virtual surround 7.1".into(),
@@ -153,6 +133,80 @@ impl ksni::Tray for QuantumTray {
         ]);
         items
     }
+}
+
+/// The headset's own settings, without the ones its model doesn't have.
+fn headset_items(snap: &Snapshot) -> Vec<MenuItem<QuantumTray>> {
+    let model = models::lookup_id(&snap.model_id).and_then(|m| m.features);
+    let has = |f: Feature| model.is_none_or(|features| features.get(f).status != Status::Absent);
+    let mut items: Vec<MenuItem<QuantumTray>> = Vec::new();
+    if has(Feature::NoiseControl) {
+        items.push(
+            SubMenu { label: "Noise control".into(), submenu: vec![anc_radio_group(snap)], ..Default::default() }.into(),
+        );
+    }
+    if let Some(muted) = snap.mic_muted {
+        items.push(
+            CheckmarkItem {
+                label: "Mute microphone".into(),
+                checked: muted,
+                activate: Box::new(|this: &mut QuantumTray| {
+                    let now = this.shared.lock().unwrap().mic_muted.unwrap_or(false);
+                    this.send(device::Command::MicMute(!now, device::no_reply()));
+                }),
+                ..Default::default()
+            }
+            .into(),
+        );
+    }
+    if has(Feature::Sidetone) {
+        items.push(
+            SubMenu { label: "Sidetone".into(), submenu: vec![sidetone_radio_group(snap)], ..Default::default() }.into(),
+        );
+    }
+    if !snap.auto_off_choices.is_empty() {
+        items.push(
+            SubMenu {
+                label: "Switch off when silent".into(),
+                submenu: vec![auto_off_radio_group(snap)],
+                ..Default::default()
+            }
+            .into(),
+        );
+    }
+    if has(Feature::Lights) {
+        items.push(
+            CheckmarkItem {
+                label: "Lights".into(),
+                checked: snap.lights_on.unwrap_or(false),
+                activate: Box::new(|this: &mut QuantumTray| {
+                    let now = this.shared.lock().unwrap().lights_on.unwrap_or(false);
+                    this.send(device::Command::Lights(!now, device::no_reply()));
+                }),
+                ..Default::default()
+            }
+            .into(),
+        );
+    }
+    items
+}
+
+fn auto_off_radio_group(snap: &Snapshot) -> MenuItem<QuantumTray> {
+    let choices = snap.auto_off_choices;
+    RadioGroup {
+        selected: choices.iter().position(|&m| Some(m) == snap.auto_off).unwrap_or(0),
+        select: Box::new(move |this: &mut QuantumTray, index| {
+            this.send(device::Command::AutoOff(choices[index], device::no_reply()));
+        }),
+        options: choices
+            .iter()
+            .map(|&m| RadioItem {
+                label: if m == 0 { "Never".into() } else { format!("After {m} minutes") },
+                ..Default::default()
+            })
+            .collect(),
+    }
+    .into()
 }
 
 fn eq_menu(state: &eq::State) -> MenuItem<QuantumTray> {
@@ -280,18 +334,28 @@ fn sidetone_radio_group(snap: &Snapshot) -> MenuItem<QuantumTray> {
 }
 
 fn is_low_battery(snap: &Snapshot) -> bool {
-    snap.link == Link::Ready && matches!(snap.battery, Some(pct) if pct <= LOW_BATTERY)
+    snap.link == Link::Ready && snap.charging != Some(true) && matches!(snap.battery, Some(pct) if pct <= LOW_BATTERY)
 }
 
 fn tooltip_text(snap: &Snapshot) -> String {
-    match (&snap.link, snap.battery, snap.anc) {
-        (Link::Ready, Some(pct), Some(anc)) => format!("Battery {pct}% · ANC {}", anc.as_str()),
-        (Link::Ready, ..) => "QuantumEngine".into(),
-        (Link::HeadsetOff, ..) => "Headset off or out of range".into(),
-        (Link::NoAccess(_), ..) => "Cannot access the dongle".into(),
-        (Link::Unverified, ..) => "Unverified headset model".into(),
-        (Link::NoDongle, ..) => "No dongle plugged in".into(),
+    match &snap.link {
+        Link::Ready => {}
+        Link::HeadsetOff => return "Headset off or out of range".into(),
+        Link::NoAccess(_) => return "Cannot access the dongle".into(),
+        Link::Unverified => return "Unverified headset model".into(),
+        Link::NoDongle => return "No dongle plugged in".into(),
     }
+    let mut parts = Vec::new();
+    if let Some(pct) = snap.battery {
+        parts.push(format!("Battery {pct}%{}", if snap.charging == Some(true) { ", charging" } else { "" }));
+    }
+    if let Some(anc) = snap.anc {
+        parts.push(format!("ANC {}", anc.as_str()));
+    }
+    if snap.mic_muted == Some(true) {
+        parts.push("Microphone muted".into());
+    }
+    if parts.is_empty() { "QuantumEngine".into() } else { parts.join(" · ") }
 }
 
 /// Starts the `quantumengine` window: the one next to this executable when
@@ -372,6 +436,42 @@ mod tests {
         assert_eq!(tooltip_text(&ready(Some(80), Some(Anc::On))), "Battery 80% · ANC on");
         assert_eq!(tooltip_text(&Snapshot::default()), "No dongle plugged in");
         assert_eq!(tooltip_text(&Snapshot { link: Link::HeadsetOff, ..Snapshot::default() }), "Headset off or out of range");
+    }
+
+    #[test]
+    fn a_650_shows_its_own_items_and_none_it_lacks() {
+        let snap = Snapshot {
+            link: Link::Ready,
+            model_id: "0ecb:2125".into(),
+            battery: Some(12),
+            charging: Some(true),
+            mic_muted: Some(true),
+            auto_off: Some(60),
+            auto_off_choices: &jbl_quantum::AUTO_OFF_CHOICES,
+            ..Snapshot::default()
+        };
+        assert_eq!(labels(&headset_items(&snap)), ["Mute microphone", "Sidetone", "Switch off when silent"]);
+        assert_eq!(tooltip_text(&snap), "Battery 12%, charging · Microphone muted");
+        assert!(!is_low_battery(&snap), "it is charging");
+        let MenuItem::RadioGroup(group) = auto_off_radio_group(&snap) else { panic!("expected a radio group") };
+        assert_eq!(group.selected, 2);
+    }
+
+    #[test]
+    fn an_810_keeps_the_menu_it_had() {
+        let snap = Snapshot { model_id: "0ecb:2069".into(), ..ready(Some(80), Some(Anc::On)) };
+        assert_eq!(labels(&headset_items(&snap)), ["Noise control", "Sidetone", "Lights"]);
+    }
+
+    fn labels(items: &[MenuItem<QuantumTray>]) -> Vec<String> {
+        items
+            .iter()
+            .map(|i| match i {
+                MenuItem::SubMenu(m) => m.label.clone(),
+                MenuItem::Checkmark(c) => c.label.clone(),
+                _ => panic!("unexpected item"),
+            })
+            .collect()
     }
 
     #[test]

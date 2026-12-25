@@ -88,6 +88,21 @@ const noiseHint = computed(() => {
         @select="app.setAnc"
       />
     </PanelField>
+    <PanelField
+      v-if="app.ready && app.headset.canMuteMic"
+      title="Mute microphone"
+      hint="Mutes on the headset itself, like its own button, and shows as muted on your desktop too."
+    >
+      <template #aside>
+        <ToggleSwitch
+          label="Mute microphone"
+          :checked="app.headset.micMuted"
+          :pending="pendingOf('mic') !== null"
+          :disabled="app.locked"
+          @toggle="app.setMicMuted"
+        />
+      </template>
+    </PanelField>
     <PanelField title="Sidetone" hint="How much of your own voice you hear while you talk.">
       <SegmentedControl
         label="Sidetone"

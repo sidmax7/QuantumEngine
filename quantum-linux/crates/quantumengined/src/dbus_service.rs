@@ -58,6 +58,11 @@ impl HeadsetIface {
     }
 
     #[zbus(property)]
+    fn charging(&self) -> bool {
+        self.shared.lock().unwrap().charging.unwrap_or(false)
+    }
+
+    #[zbus(property)]
     fn anc(&self) -> String {
         self.shared.lock().unwrap().anc.map_or("off", Anc::as_str).to_string()
     }
@@ -70,6 +75,26 @@ impl HeadsetIface {
     #[zbus(property)]
     fn mic_active(&self) -> bool {
         self.shared.lock().unwrap().mic_active.unwrap_or(false)
+    }
+
+    #[zbus(property)]
+    fn can_mute_mic(&self) -> bool {
+        self.shared.lock().unwrap().mic_muted.is_some()
+    }
+
+    #[zbus(property)]
+    fn mic_muted(&self) -> bool {
+        self.shared.lock().unwrap().mic_muted.unwrap_or(false)
+    }
+
+    #[zbus(property)]
+    fn auto_off(&self) -> u16 {
+        self.shared.lock().unwrap().auto_off.unwrap_or(0)
+    }
+
+    #[zbus(property)]
+    fn auto_off_choices(&self) -> Vec<u16> {
+        self.shared.lock().unwrap().auto_off_choices.to_vec()
     }
 
     #[zbus(property)]
@@ -119,6 +144,18 @@ impl HeadsetIface {
         let (reply, rx) = mpsc::channel();
         self.dispatch(device::Command::Sidetone(level, reply))?;
         recv(rx).map(|l| l.as_str().to_string())
+    }
+
+    fn set_mic_muted(&self, muted: bool) -> fdo::Result<bool> {
+        let (reply, rx) = mpsc::channel();
+        self.dispatch(device::Command::MicMute(muted, reply))?;
+        recv(rx)
+    }
+
+    fn set_auto_off(&self, minutes: u16) -> fdo::Result<u16> {
+        let (reply, rx) = mpsc::channel();
+        self.dispatch(device::Command::AutoOff(minutes, reply))?;
+        recv(rx)
     }
 
     fn set_lights(&self, on: bool) -> fdo::Result<bool> {
@@ -563,9 +600,14 @@ pub fn serve(
             zbus::block_on(iface.link_changed(emitter)),
             zbus::block_on(iface.link_detail_changed(emitter)),
             zbus::block_on(iface.battery_changed(emitter)),
+            zbus::block_on(iface.charging_changed(emitter)),
             zbus::block_on(iface.anc_changed(emitter)),
             zbus::block_on(iface.sidetone_changed(emitter)),
             zbus::block_on(iface.mic_active_changed(emitter)),
+            zbus::block_on(iface.can_mute_mic_changed(emitter)),
+            zbus::block_on(iface.mic_muted_changed(emitter)),
+            zbus::block_on(iface.auto_off_changed(emitter)),
+            zbus::block_on(iface.auto_off_choices_changed(emitter)),
             zbus::block_on(iface.dial_changed(emitter)),
             zbus::block_on(iface.lights_on_changed(emitter)),
             zbus::block_on(iface.device_name_changed(emitter)),

@@ -97,6 +97,11 @@ pub trait Headset {
     #[zbus(property)]
     fn battery(&self) -> zbus::Result<u8>;
 
+    /// Whether the battery is charging. Always false on a model that doesn't
+    /// say (the 810).
+    #[zbus(property)]
+    fn charging(&self) -> zbus::Result<bool>;
+
     /// `"off"` | `"on"` | `"talkthru"`.
     #[zbus(property)]
     fn anc(&self) -> zbus::Result<String>;
@@ -108,6 +113,27 @@ pub trait Headset {
     /// Whether the microphone is live: boom down and not muted.
     #[zbus(property)]
     fn mic_active(&self) -> zbus::Result<bool>;
+
+    /// Whether the microphone can be muted on the headset itself, and so
+    /// whether [`mic_muted`](Self::mic_muted) means anything (Quantum 650).
+    #[zbus(property)]
+    fn can_mute_mic(&self) -> zbus::Result<bool>;
+
+    /// Whether the headset muted its microphone, by its own button or by
+    /// [`set_mic_muted`](Self::set_mic_muted).
+    #[zbus(property)]
+    fn mic_muted(&self) -> zbus::Result<bool>;
+
+    /// Minutes without sound before the headset switches itself off; 0 is
+    /// never. Only meaningful while
+    /// [`auto_off_choices`](Self::auto_off_choices) isn't empty.
+    #[zbus(property)]
+    fn auto_off(&self) -> zbus::Result<u16>;
+
+    /// What [`set_auto_off`](Self::set_auto_off) takes, or empty on a model
+    /// without the setting.
+    #[zbus(property)]
+    fn auto_off_choices(&self) -> zbus::Result<Vec<u16>>;
 
     /// Game/chat dial position, 0 (full chat) to 16 (full game).
     #[zbus(property)]
@@ -144,6 +170,14 @@ pub trait Headset {
     /// Sets sidetone and waits for it to read back. `level` is `"off"`,
     /// `"low"`, `"mid"` or `"high"`. Returns the confirmed level.
     fn set_sidetone(&self, level: &str) -> zbus::Result<String>;
+
+    /// Mutes or unmutes the microphone on the headset and waits for it to
+    /// confirm. Returns the confirmed state.
+    fn set_mic_muted(&self, muted: bool) -> zbus::Result<bool>;
+
+    /// Sets the automatic power-off to one of
+    /// [`auto_off_choices`](Self::auto_off_choices) minutes and returns it.
+    fn set_auto_off(&self, minutes: u16) -> zbus::Result<u16>;
 
     /// Switches the lights and waits for the headset to confirm it. Returns
     /// the confirmed state.

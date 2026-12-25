@@ -12,6 +12,10 @@ export const commands = {
 	setAnc: (mode: string) => typedError<string, string>(__TAURI_INVOKE("set_anc", { mode })),
 	/**  `"off"`, `"low"`, `"mid"` or `"high"`; returns the confirmed level. */
 	setSidetone: (level: string) => typedError<string, string>(__TAURI_INVOKE("set_sidetone", { level })),
+	/**  Mutes or unmutes the microphone on the headset; returns the confirmed state. */
+	setMicMuted: (muted: boolean) => typedError<boolean, string>(__TAURI_INVOKE("set_mic_muted", { muted })),
+	/**  Minutes without sound before the headset switches off, 0 for never. */
+	setAutoOff: (minutes: number) => typedError<number, string>(__TAURI_INVOKE("set_auto_off", { minutes })),
 	setLights: (on: boolean) => typedError<boolean, string>(__TAURI_INVOKE("set_lights", { on })),
 	/**  The lighting last applied from this window. */
 	lighting: () => __TAURI_INVOKE<LightingDto>("lighting"),
@@ -138,12 +142,24 @@ export type HeadsetDto = {
 	/**  Why the dongle can't be opened, when `link` is `"no_access"`. */
 	linkDetail: string,
 	battery: number,
+	/**  Always false on a model that doesn't say. */
+	charging: boolean,
 	/**  `"off"` | `"on"` | `"talkthru"`. */
 	anc: string,
 	/**  `"off"` | `"low"` | `"mid"` | `"high"`. */
 	sidetone: string,
 	/**  Boom down and not muted. */
 	micActive: boolean,
+	/**
+	 *  Whether the headset can be told to mute its microphone, and so whether
+	 *  `micMuted` means anything.
+	 */
+	canMuteMic: boolean,
+	micMuted: boolean,
+	/**  Minutes without sound before the headset switches off; 0 is never. */
+	autoOff: number,
+	/**  What `autoOff` can be set to, or empty on a model without the setting. */
+	autoOffChoices: number[],
 	/**  0 (full chat) to 16 (full game). */
 	dial: number,
 	lightsOn: boolean,
