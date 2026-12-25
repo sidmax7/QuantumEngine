@@ -10,6 +10,7 @@
 
 use crate::device::{self, Link, Shared};
 use crate::eq::{self, profiles::Correction};
+use crate::chatmix;
 use crate::surround;
 use crate::volume;
 use crate::update;
@@ -23,6 +24,7 @@ use zbus::interface;
 pub struct Workers {
     pub eq: eq::Handle,
     pub surround: surround::Handle,
+    pub chat_mix: chatmix::Handle,
     pub updater: update::Handle,
     pub volume: volume::Handle,
 }
@@ -32,6 +34,7 @@ pub struct HeadsetIface {
     commands: Sender<device::Command>,
     eq: eq::Handle,
     surround: surround::Handle,
+    chat_mix: chatmix::Handle,
     updater: update::Handle,
     volume: volume::Handle,
     notifier: crate::notifier::Notifier,
@@ -58,6 +61,11 @@ impl HeadsetIface {
     }
 
     #[zbus(property)]
+    fn charging(&self) -> bool {
+        self.shared.lock().unwrap().charging.unwrap_or(false)
+    }
+
+    #[zbus(property)]
     fn anc(&self) -> String {
         self.shared.lock().unwrap().anc.map_or("off", Anc::as_str).to_string()
     }
@@ -70,6 +78,26 @@ impl HeadsetIface {
     #[zbus(property)]
     fn mic_active(&self) -> bool {
         self.shared.lock().unwrap().mic_active.unwrap_or(false)
+    }
+
+    #[zbus(property)]
+    fn can_mute_mic(&self) -> bool {
+        self.shared.lock().unwrap().mic_muted.is_some()
+    }
+
+    #[zbus(property)]
+    fn mic_muted(&self) -> bool {
+        self.shared.lock().unwrap().mic_muted.unwrap_or(false)
+    }
+
+    #[zbus(property)]
+    fn auto_off(&self) -> u16 {
+        self.shared.lock().unwrap().auto_off.unwrap_or(0)
+    }
+
+    #[zbus(property)]
+    fn auto_off_choices(&self) -> Vec<u16> {
+        self.shared.lock().unwrap().auto_off_choices.to_vec()
     }
 
     #[zbus(property)]
@@ -119,6 +147,18 @@ impl HeadsetIface {
         let (reply, rx) = mpsc::channel();
         self.dispatch(device::Command::Sidetone(level, reply))?;
         recv(rx).map(|l| l.as_str().to_string())
+    }
+
+    fn set_mic_muted(&self, muted: bool) -> fdo::Result<bool> {
+        let (reply, rx) = mpsc::channel();
+        self.dispatch(device::Command::MicMute(muted, reply))?;
+        recv(rx)
+    }
+
+    fn set_auto_off(&self, minutes: u16) -> fdo::Result<u16> {
+        let (reply, rx) = mpsc::channel();
+        self.dispatch(device::Command::AutoOff(minutes, reply))?;
+        recv(rx)
     }
 
     fn set_lights(&self, on: bool) -> fdo::Result<bool> {
@@ -321,6 +361,28 @@ impl HeadsetIface {
     #[zbus(property)]
     fn surround_status(&self) -> String {
         self.surround.state().status
+    }
+
+    #[zbus(property)]
+    fn can_mix_chat(&self) -> bool {
+        self.shared.lock().unwrap().single_output || self.chat_mix.state().enabled
+    }
+
+    #[zbus(property)]
+    fn chat_mix_enabled(&self) -> bool {
+        self.chat_mix.state().enabled
+    }
+
+    #[zbus(property)]
+    fn chat_mix_status(&self) -> String {
+        self.chat_mix.state().status
+    }
+
+    fn set_chat_mix_enabled(&self, enabled: bool) -> fdo::Result<bool> {
+        if enabled && !self.can_mix_chat() {
+            return Err(fdo::Error::Failed("this headset's dial needs no help from the PC, or it is off".into()));
+        }
+        self.chat_mix.call(|r| chatmix::Command::Enable(enabled, r)).map_err(fdo::Error::Failed)
     }
 
     #[zbus(property)]
@@ -545,10 +607,10 @@ pub fn serve(
     workers: Workers,
     notifier: crate::notifier::Notifier,
 ) -> zbus::Result<impl Fn() + Send + Sync + use<>> {
-    let Workers { eq, surround, updater, volume } = workers;
+    let Workers { eq, surround, chat_mix, updater, volume } = workers;
     connection
         .object_server()
-        .at(quantumengine_dbus::OBJECT_PATH, HeadsetIface { shared, commands, eq, surround, updater, volume, notifier })?;
+        .at(quantumengine_dbus::OBJECT_PATH, HeadsetIface { shared, commands, eq, surround, chat_mix, updater, volume, notifier })?;
 
     let iface_ref = connection
         .object_server()
@@ -563,9 +625,14 @@ pub fn serve(
             zbus::block_on(iface.link_changed(emitter)),
             zbus::block_on(iface.link_detail_changed(emitter)),
             zbus::block_on(iface.battery_changed(emitter)),
+            zbus::block_on(iface.charging_changed(emitter)),
             zbus::block_on(iface.anc_changed(emitter)),
             zbus::block_on(iface.sidetone_changed(emitter)),
             zbus::block_on(iface.mic_active_changed(emitter)),
+            zbus::block_on(iface.can_mute_mic_changed(emitter)),
+            zbus::block_on(iface.mic_muted_changed(emitter)),
+            zbus::block_on(iface.auto_off_changed(emitter)),
+            zbus::block_on(iface.auto_off_choices_changed(emitter)),
             zbus::block_on(iface.dial_changed(emitter)),
             zbus::block_on(iface.lights_on_changed(emitter)),
             zbus::block_on(iface.device_name_changed(emitter)),
@@ -588,6 +655,9 @@ pub fn serve(
             zbus::block_on(iface.eq_status_changed(emitter)),
             zbus::block_on(iface.surround_enabled_changed(emitter)),
             zbus::block_on(iface.surround_status_changed(emitter)),
+            zbus::block_on(iface.can_mix_chat_changed(emitter)),
+            zbus::block_on(iface.chat_mix_enabled_changed(emitter)),
+            zbus::block_on(iface.chat_mix_status_changed(emitter)),
             zbus::block_on(iface.volume_changed(emitter)),
             zbus::block_on(iface.volume_available_changed(emitter)),
             zbus::block_on(iface.update_version_changed(emitter)),

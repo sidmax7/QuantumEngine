@@ -6,7 +6,7 @@
 //! answers properties from memory, so this costs it nothing, and unlike a
 //! `PropertiesChanged` subscription it also notices the service going away.
 
-use crate::dto::{EqDto, HeadsetDto, ModelDto, Service, StateDto, StateEvent, SurroundDto, UnverifiedDto, UpdateDto, VolumeDto};
+use crate::dto::{ChatMixDto, EqDto, HeadsetDto, ModelDto, Service, StateDto, StateEvent, SurroundDto, UnverifiedDto, UpdateDto, VolumeDto};
 use quantumengine_dbus::HeadsetProxyBlocking;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -146,9 +146,14 @@ fn read(mut all: HashMap<String, OwnedValue>) -> StateDto {
             link: get(take("Link")),
             link_detail: get(take("LinkDetail")),
             battery: get(take("Battery")),
+            charging: get(take("Charging")),
             anc: get(take("Anc")),
             sidetone: get(take("Sidetone")),
             mic_active: get(take("MicActive")),
+            can_mute_mic: get(take("CanMuteMic")),
+            mic_muted: get(take("MicMuted")),
+            auto_off: get(take("AutoOff")),
+            auto_off_choices: get(take("AutoOffChoices")),
             dial: get(take("Dial")),
             lights_on: get(take("LightsOn")),
             device_name: get(take("DeviceName")),
@@ -167,6 +172,11 @@ fn read(mut all: HashMap<String, OwnedValue>) -> StateDto {
             previewing: get(take("EqPreviewing")),
         },
         surround: SurroundDto { enabled: get(take("SurroundEnabled")), status: get(take("SurroundStatus")) },
+        chat_mix: ChatMixDto {
+            available: get(take("CanMixChat")),
+            enabled: get(take("ChatMixEnabled")),
+            status: get(take("ChatMixStatus")),
+        },
         volume: VolumeDto { available: get(take("VolumeAvailable")), percent: get(take("Volume")) },
         model: ModelDto::lookup(&model_id),
         unverified: UnverifiedDto {

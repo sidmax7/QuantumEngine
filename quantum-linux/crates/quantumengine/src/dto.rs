@@ -28,6 +28,7 @@ pub struct StateDto {
     pub headset: HeadsetDto,
     pub eq: EqDto,
     pub surround: SurroundDto,
+    pub chat_mix: ChatMixDto,
     pub volume: VolumeDto,
     pub update: UpdateDto,
     pub unverified: UnverifiedDto,
@@ -144,6 +145,17 @@ pub struct SurroundDto {
     pub status: String,
 }
 
+/// The game/chat dial of a headset with a single output, mixed on this PC.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatMixDto {
+    /// False for a headset that mixes by itself.
+    pub available: bool,
+    pub enabled: bool,
+    /// Why it isn't working, or empty.
+    pub status: String,
+}
+
 /// The headset, as the service last saw it. Only meaningful once `link` is
 /// `"ready"`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -154,12 +166,22 @@ pub struct HeadsetDto {
     /// Why the dongle can't be opened, when `link` is `"no_access"`.
     pub link_detail: String,
     pub battery: u8,
+    /// Always false on a model that doesn't say.
+    pub charging: bool,
     /// `"off"` | `"on"` | `"talkthru"`.
     pub anc: String,
     /// `"off"` | `"low"` | `"mid"` | `"high"`.
     pub sidetone: String,
     /// Boom down and not muted.
     pub mic_active: bool,
+    /// Whether the headset can be told to mute its microphone, and so whether
+    /// `micMuted` means anything.
+    pub can_mute_mic: bool,
+    pub mic_muted: bool,
+    /// Minutes without sound before the headset switches off; 0 is never.
+    pub auto_off: u16,
+    /// What `autoOff` can be set to, or empty on a model without the setting.
+    pub auto_off_choices: Vec<u16>,
     /// 0 (full chat) to 16 (full game).
     pub dial: u8,
     pub lights_on: bool,
@@ -226,9 +248,14 @@ impl Default for StateDto {
                 link: "no_dongle".into(),
                 link_detail: String::new(),
                 battery: 0,
+                charging: false,
                 anc: String::new(),
                 sidetone: String::new(),
                 mic_active: false,
+                can_mute_mic: false,
+                mic_muted: false,
+                auto_off: 0,
+                auto_off_choices: Vec::new(),
                 dial: 8,
                 lights_on: false,
                 device_name: String::new(),
@@ -247,6 +274,7 @@ impl Default for StateDto {
                 previewing: false,
             },
             surround: SurroundDto { enabled: false, status: String::new() },
+            chat_mix: ChatMixDto { available: false, enabled: false, status: String::new() },
             volume: VolumeDto { available: false, percent: 0 },
             unverified: UnverifiedDto {
                 id: String::new(),

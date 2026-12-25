@@ -2,7 +2,7 @@
 // (`npm run dev`, then open http://localhost:1420/?scenario=ready). Only
 // loaded by the dev server outside Tauri; see main.ts. The data is made up.
 //
-// Scenarios: ready, custom, update, outdated, low, off, nodongle, noaccess, down,
+// Scenarios: ready, q650, custom, update, outdated, low, off, nodongle, noaccess, down,
 // unverified, unverifiedAccess, unverifiedUse, unverifiedMic.
 // `&editor` opens the EQ profile editor on the selected profile.
 // Add `&section=lights|eq|device` to open another section.
@@ -73,6 +73,23 @@ const Q810: ModelDto = {
   eqTuning: true,
   features: features(Object.fromEntries(FEATURES.map(([id]) => [id, ["verified", "", "tested by the project"]]))),
 };
+const Q650: ModelDto = {
+  id: "0ecb:2125",
+  name: "JBL Quantum 650 Wireless",
+  family: "Mid-range",
+  kind: "headset",
+  verified: true,
+  zones: [],
+  eqTuning: false,
+  features: features({
+    reads: ["verified", "Also charging, microphone mute and automatic power-off. Tested through the dongle; not yet on the USB-C cable.", "tested by the project"],
+    anc: ["absent", "", "the headset says it has none"],
+    sidetone: ["verified", "", "tested by the project"],
+    lights: ["absent", "", "it has no lights"],
+    lighting: ["absent", "", "it has no lights"],
+    eq: ["verified", "", "tested by the project"],
+  }),
+};
 const Q800: ModelDto = {
   id: "0ecb:203e",
   name: "JBL Quantum 800",
@@ -121,6 +138,8 @@ function scenarioState(scenario: string): StateDto {
   const unverified = scenario.startsWith("unverified");
   // `unverifiedWired`: a Quantum 400 in use, which has no battery or noise control.
   const wired = scenario === "unverifiedWired";
+  // `q650`: no noise control or lights, but mic mute, auto-off and charging.
+  const q650 = scenario === "q650";
   const using = scenario === "unverifiedUse" || wired;
   const ready = !["off", "nodongle", "noaccess", "down"].includes(scenario) && (!unverified || using);
   return {
@@ -139,14 +158,19 @@ function scenarioState(scenario: string): StateDto {
               : "no_dongle",
       linkDetail: "",
       battery: scenario === "low" ? 11 : 82,
-      anc: "on",
+      charging: q650,
+      anc: q650 ? "off" : "on",
       sidetone: "low",
       micActive: true,
+      canMuteMic: q650,
+      micMuted: false,
+      autoOff: q650 ? 30 : 0,
+      autoOffChoices: q650 ? [0, 30, 60, 120] : [],
       dial: 11,
-      lightsOn: true,
-      deviceName: "PC-cachyos #1",
+      lightsOn: !q650,
+      deviceName: q650 ? "" : "PC-cachyos #1",
       serial: ready ? "SN-0000-DEMO" : "",
-      firmware: ready ? ["0.7.2", "0.8.2", "1.0.2", "0.7.2"] : [],
+      firmware: ready ? (q650 ? ["25.30.12"] : ["0.7.2", "0.8.2", "1.0.2", "0.7.2"]) : [],
       busy: false,
       lastError: "",
     },
@@ -163,6 +187,7 @@ function scenarioState(scenario: string): StateDto {
             previewing: false,
           },
     surround: { enabled: false, status: "" },
+    chatMix: { available: q650, enabled: false, status: "" },
     volume: { available: ready || scenario === "update", percent: 85 },
     unverified:
       scenario === "unverifiedMic"
@@ -177,7 +202,7 @@ function scenarioState(scenario: string): StateDto {
               model: wired ? Q400 : Q800,
             }
           : { id: "", name: "", access: "", inUse: false, allowed: [], model: null },
-    model: ready ? (wired ? Q400 : using ? Q800 : Q810) : null,
+    model: ready ? (wired ? Q400 : using ? Q800 : q650 ? Q650 : Q810) : null,
     update: {
       serviceVersion: scenario === "outdated" ? "" : "0.3.0",
       available: scenario === "update" ? "0.3.1" : "",
@@ -255,6 +280,15 @@ export function installMock(scenario: string) {
         case "set_sidetone":
           await change((s) => (s.headset.sidetone = a.level as string));
           return a.level;
+        case "set_mic_muted":
+          await change((s) => {
+            s.headset.micMuted = a.muted as boolean;
+            s.headset.micActive = !s.headset.micMuted;
+          }, 80);
+          return a.muted;
+        case "set_auto_off":
+          await change((s) => (s.headset.autoOff = a.minutes as number), 80);
+          return a.minutes;
         case "set_lights":
           await change((s) => (s.headset.lightsOn = a.on as boolean));
           return a.on;
@@ -276,6 +310,9 @@ export function installMock(scenario: string) {
           return a.percent;
         case "set_surround_enabled":
           await change((s) => (s.surround.enabled = a.enabled as boolean), 500);
+          return a.enabled;
+        case "set_chat_mix_enabled":
+          await change((s) => (s.chatMix.enabled = a.enabled as boolean), 500);
           return a.enabled;
         case "eq_profile_bands": {
           const name = a.name as string;

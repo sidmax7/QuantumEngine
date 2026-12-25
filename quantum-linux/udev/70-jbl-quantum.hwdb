@@ -1,0 +1,16 @@
+# Keeps the JBL Quantum 650's mute from being fought by the desktop.
+#
+# While its microphone is muted, the headset holds a "phone mute" key down
+# (HID usage 000b:002f). Linux passes that on as the microphone mute key, and
+# Plasma treats a key that stays down as repeated: it toggles the desktop's
+# microphone about 25 times a second, and every switch back on also unmutes
+# the headset. Without the key, the headset's button mutes as it should;
+# quantumengined shows it on the desktop. (jblq-650-linux found the key.)
+#
+# Only this one key of these two devices (the dongle, and the headset on its
+# cable) is changed; the volume and media keys keep working.
+#
+# After changing it by hand: sudo systemd-hwdb update, then replug the dongle.
+evdev:input:b0003v0ECBp2125*
+evdev:input:b0003v0ECBp2126*
+ KEYBOARD_KEY_b002f=unknown

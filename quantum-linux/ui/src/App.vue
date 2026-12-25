@@ -14,7 +14,7 @@ import UpdateStrip from "./components/UpdateStrip.vue";
 
 const app = useApp();
 
-const SECTIONS: { id: Section; label: string }[] = [
+const ALL_SECTIONS: { id: Section; label: string }[] = [
   { id: "sound", label: "Sound" },
   { id: "lights", label: "Lights" },
   { id: "eq", label: "EQ" },
@@ -22,6 +22,17 @@ const SECTIONS: { id: Section; label: string }[] = [
 ];
 
 const panels = { sound: SoundPanel, lights: LightsPanel, eq: EqPanel, device: DevicePanel };
+
+/** Models with no lights at all (Quantum 350) don't get a Lights section. */
+const sections = computed(() => ALL_SECTIONS.filter((s) => s.id !== "lights" || app.hasLights));
+
+watch(
+  () => app.hasLights,
+  (hasLights) => {
+    if (!hasLights && app.section === "lights") app.section = "sound";
+  },
+  { immediate: true },
+);
 
 /** The service can't be reached; it keeps being retried in the background. */
 const serviceDown = computed(() => app.state.service === "down");
@@ -32,11 +43,11 @@ const headsetError = computed(() =>
 );
 
 function onTabKey(e: KeyboardEvent) {
-  const i = SECTIONS.findIndex((s) => s.id === app.section);
+  const i = sections.value.findIndex((s) => s.id === app.section);
   const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
   if (!step) return;
   e.preventDefault();
-  const next = SECTIONS[(i + step + SECTIONS.length) % SECTIONS.length]!;
+  const next = sections.value[(i + step + sections.value.length) % sections.value.length]!;
   app.section = next.id;
   document.getElementById(`tab-${next.id}`)?.focus();
 }
@@ -72,7 +83,7 @@ onMounted(() => {
     <main class="work">
       <nav class="tabs" role="tablist" aria-label="Sections" @keydown="onTabKey">
         <button
-          v-for="s in SECTIONS"
+          v-for="s in sections"
           :id="`tab-${s.id}`"
           :key="s.id"
           type="button"

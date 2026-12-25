@@ -96,6 +96,23 @@ pub fn discover_vendor(vid: u16) -> io::Result<Vec<HidrawNode>> {
     scan(|node_vid, _| node_vid == vid)
 }
 
+/// Whether `node`'s report descriptor lists feature report `id`. Anyone can
+/// read the descriptor from sysfs, so this needs no access to the device.
+pub(crate) fn declares_feature(node: &HidrawNode, id: u8) -> bool {
+    sysfs(node, "report_descriptor").is_some_and(|d| feature_ids(&d).contains(&id))
+}
+
+/// The serial number the device gave over USB, or empty.
+pub(crate) fn usb_serial(node: &HidrawNode) -> String {
+    sysfs(node, "uevent")
+        .and_then(|text| parse_field(&String::from_utf8_lossy(&text), "HID_UNIQ"))
+        .unwrap_or_default()
+}
+
+fn sysfs(node: &HidrawNode, file: &str) -> Option<Vec<u8>> {
+    fs::read(Path::new("/sys/class/hidraw").join(node.path.file_name()?).join("device").join(file)).ok()
+}
+
 fn scan(wanted: impl Fn(u16, u16) -> bool) -> io::Result<Vec<HidrawNode>> {
     let base = Path::new("/sys/class/hidraw");
     if !base.exists() {
@@ -376,6 +393,13 @@ mod tests {
         for report in used_reports() {
             assert!(ids.contains(&report), "0x{report:02X}");
         }
+    }
+
+    #[test]
+    fn the_650_declares_none_of_the_810s_reports() {
+        // Its dongle's descriptor, read from a real 650.
+        let ids = feature_ids(include_bytes!("testdata/quantum650.rdesc"));
+        assert_eq!(ids.into_iter().collect::<Vec<_>>(), [crate::envelope::REQUEST]);
     }
 
     #[test]

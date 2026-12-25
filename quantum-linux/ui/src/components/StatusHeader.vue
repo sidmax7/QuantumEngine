@@ -7,7 +7,8 @@ import { LOW_BATTERY, useApp } from "../stores/app";
 const app = useApp();
 
 const battery = computed(() => (app.ready && !app.wired ? app.headset.battery : null));
-const low = computed(() => battery.value !== null && battery.value <= LOW_BATTERY);
+const charging = computed(() => battery.value !== null && app.headset.charging);
+const low = computed(() => battery.value !== null && battery.value <= LOW_BATTERY && !charging.value);
 
 /** A short state, and a sentence on what to do about it. */
 const status = computed((): { title: string; detail: string; live: boolean } => {
@@ -54,7 +55,7 @@ const status = computed((): { title: string; detail: string; live: boolean } => 
       <span class="figure num" aria-hidden="true">{{ battery ?? "--" }}</span>
       <span v-if="battery !== null" class="unit" aria-hidden="true">%</span>
       <span class="visually-hidden">Battery {{ battery === null ? "unknown" : `${battery} percent` }}</span>
-      <span class="label">{{ low ? "Battery low" : "Battery" }}</span>
+      <span class="label">{{ charging ? "Charging" : low ? "Battery low" : "Battery" }}</span>
     </div>
     <div class="link" role="status">
       <span class="title"><span class="dot" :class="{ live: status.live }" />{{ status.title }}</span>

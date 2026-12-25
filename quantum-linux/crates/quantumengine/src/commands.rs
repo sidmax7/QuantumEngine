@@ -75,6 +75,20 @@ pub async fn set_sidetone(link: Shared<'_>, level: String) -> Result<String> {
     with_proxy(&link, move |p| p.set_sidetone(&level)).await
 }
 
+/// Mutes or unmutes the microphone on the headset; returns the confirmed state.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_mic_muted(link: Shared<'_>, muted: bool) -> Result<bool> {
+    with_proxy(&link, move |p| p.set_mic_muted(muted)).await
+}
+
+/// Minutes without sound before the headset switches off, 0 for never.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_auto_off(link: Shared<'_>, minutes: u16) -> Result<u16> {
+    with_proxy(&link, move |p| p.set_auto_off(minutes)).await
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn set_lights(link: Shared<'_>, on: bool) -> Result<bool> {
@@ -226,6 +240,13 @@ pub async fn grant_unverified_access(link: Shared<'_>) -> Result<()> {
 #[specta::specta]
 pub async fn set_surround_enabled(link: Shared<'_>, enabled: bool) -> Result<bool> {
     with_proxy(&link, move |p| p.set_surround_enabled(enabled)).await
+}
+
+/// Adds or removes the chat output that the headset's dial mixes with the rest.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_chat_mix_enabled(link: Shared<'_>, enabled: bool) -> Result<bool> {
+    with_proxy(&link, move |p| p.set_chat_mix_enabled(enabled)).await
 }
 
 /// Sets the headset output's volume (0 to 150) and returns what it reads back as.

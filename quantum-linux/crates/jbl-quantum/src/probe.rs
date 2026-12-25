@@ -1,6 +1,6 @@
 //! Read-only compatibility probing.
 //!
-//! This crate is verified against one product only (see [`crate::PRODUCT_ID`]).
+//! This crate is verified against two products only (see [`Headset::supports`]).
 //! Other models from the same vendor may share the protocol, may share part of
 //! it, or may not share it at all, and there is no way to know without trying.
 //! [`probe`](Headset::probe_node) is the safe way to try: it sends nothing but
@@ -81,9 +81,7 @@ impl fmt::Display for ProbeReport {
         }
         writeln!(
             f,
-            "Verified: no (this library is only verified on {:04x}:{:04x})",
-            crate::VENDOR_ID,
-            crate::PRODUCT_ID
+            "Verified: no (this library is only verified on the JBL Quantum 810 and 650 Wireless)"
         )?;
         if let Some(e) = &self.open_error {
             return writeln!(f, "Could not open the device: {e}");
