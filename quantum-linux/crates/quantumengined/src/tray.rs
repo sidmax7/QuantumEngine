@@ -10,6 +10,7 @@
 
 use crate::device::{self, Link, Shared, Snapshot};
 use crate::eq::{self, profiles::Correction};
+use crate::chatmix;
 use crate::surround;
 use crate::update;
 use jbl_quantum::models::{self, Feature, Status};
@@ -44,6 +45,7 @@ pub struct QuantumTray {
     commands: Sender<device::Command>,
     eq: eq::Handle,
     surround: surround::Handle,
+    chat_mix: chatmix::Handle,
     updater: update::Handle,
     /// Whether the last-seen battery level already triggered a
     /// notification, so a level that stays low doesn't repeat it.
@@ -102,6 +104,7 @@ impl ksni::Tray for QuantumTray {
 
     fn menu(&self) -> Vec<MenuItem<Self>> {
         let snap = self.snap();
+        let chat_mix = self.chat_mix.state();
         let mut items = update_items(&self.updater.state());
         items.extend(headset_items(&snap));
         items.extend([
@@ -116,6 +119,22 @@ impl ksni::Tray for QuantumTray {
                 ..Default::default()
             }
             .into(),
+        ]);
+        if snap.single_output || chat_mix.enabled {
+            items.push(
+                CheckmarkItem {
+                    label: "Game/chat dial".into(),
+                    checked: chat_mix.enabled,
+                    activate: Box::new(|this: &mut Self| {
+                        let on = !this.chat_mix.state().enabled;
+                        this.chat_mix.send(chatmix::Command::Enable(on, chatmix::no_reply()));
+                    }),
+                    ..Default::default()
+                }
+                .into(),
+            );
+        }
+        items.extend([
             MenuItem::Separator,
             StandardItem {
                 label: "Open window".into(),
@@ -397,11 +416,12 @@ pub fn spawn(
     commands: Sender<device::Command>,
     eq: eq::Handle,
     surround: surround::Handle,
+    chat_mix: chatmix::Handle,
     updater: update::Handle,
 ) -> Result<Handle<QuantumTray>, ksni::Error> {
     // Wait for a tray host instead of failing when there isn't one yet (the
     // service can start before Plasma's at login) or at all.
-    QuantumTray { shared, commands, eq, surround, updater, battery_notified: Cell::new(false) }
+    QuantumTray { shared, commands, eq, surround, chat_mix, updater, battery_notified: Cell::new(false) }
         .assume_sni_available(true)
         .spawn()
 }

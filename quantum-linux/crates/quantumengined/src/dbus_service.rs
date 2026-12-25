@@ -10,6 +10,7 @@
 
 use crate::device::{self, Link, Shared};
 use crate::eq::{self, profiles::Correction};
+use crate::chatmix;
 use crate::surround;
 use crate::volume;
 use crate::update;
@@ -23,6 +24,7 @@ use zbus::interface;
 pub struct Workers {
     pub eq: eq::Handle,
     pub surround: surround::Handle,
+    pub chat_mix: chatmix::Handle,
     pub updater: update::Handle,
     pub volume: volume::Handle,
 }
@@ -32,6 +34,7 @@ pub struct HeadsetIface {
     commands: Sender<device::Command>,
     eq: eq::Handle,
     surround: surround::Handle,
+    chat_mix: chatmix::Handle,
     updater: update::Handle,
     volume: volume::Handle,
     notifier: crate::notifier::Notifier,
@@ -361,6 +364,28 @@ impl HeadsetIface {
     }
 
     #[zbus(property)]
+    fn can_mix_chat(&self) -> bool {
+        self.shared.lock().unwrap().single_output || self.chat_mix.state().enabled
+    }
+
+    #[zbus(property)]
+    fn chat_mix_enabled(&self) -> bool {
+        self.chat_mix.state().enabled
+    }
+
+    #[zbus(property)]
+    fn chat_mix_status(&self) -> String {
+        self.chat_mix.state().status
+    }
+
+    fn set_chat_mix_enabled(&self, enabled: bool) -> fdo::Result<bool> {
+        if enabled && !self.can_mix_chat() {
+            return Err(fdo::Error::Failed("this headset's dial needs no help from the PC, or it is off".into()));
+        }
+        self.chat_mix.call(|r| chatmix::Command::Enable(enabled, r)).map_err(fdo::Error::Failed)
+    }
+
+    #[zbus(property)]
     fn volume(&self) -> u32 {
         self.volume.percent().unwrap_or(0)
     }
@@ -582,10 +607,10 @@ pub fn serve(
     workers: Workers,
     notifier: crate::notifier::Notifier,
 ) -> zbus::Result<impl Fn() + Send + Sync + use<>> {
-    let Workers { eq, surround, updater, volume } = workers;
+    let Workers { eq, surround, chat_mix, updater, volume } = workers;
     connection
         .object_server()
-        .at(quantumengine_dbus::OBJECT_PATH, HeadsetIface { shared, commands, eq, surround, updater, volume, notifier })?;
+        .at(quantumengine_dbus::OBJECT_PATH, HeadsetIface { shared, commands, eq, surround, chat_mix, updater, volume, notifier })?;
 
     let iface_ref = connection
         .object_server()
@@ -630,6 +655,9 @@ pub fn serve(
             zbus::block_on(iface.eq_status_changed(emitter)),
             zbus::block_on(iface.surround_enabled_changed(emitter)),
             zbus::block_on(iface.surround_status_changed(emitter)),
+            zbus::block_on(iface.can_mix_chat_changed(emitter)),
+            zbus::block_on(iface.chat_mix_enabled_changed(emitter)),
+            zbus::block_on(iface.chat_mix_status_changed(emitter)),
             zbus::block_on(iface.volume_changed(emitter)),
             zbus::block_on(iface.volume_available_changed(emitter)),
             zbus::block_on(iface.update_version_changed(emitter)),

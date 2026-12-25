@@ -6,7 +6,7 @@
 //! answers properties from memory, so this costs it nothing, and unlike a
 //! `PropertiesChanged` subscription it also notices the service going away.
 
-use crate::dto::{EqDto, HeadsetDto, ModelDto, Service, StateDto, StateEvent, SurroundDto, UnverifiedDto, UpdateDto, VolumeDto};
+use crate::dto::{ChatMixDto, EqDto, HeadsetDto, ModelDto, Service, StateDto, StateEvent, SurroundDto, UnverifiedDto, UpdateDto, VolumeDto};
 use quantumengine_dbus::HeadsetProxyBlocking;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -172,6 +172,11 @@ fn read(mut all: HashMap<String, OwnedValue>) -> StateDto {
             previewing: get(take("EqPreviewing")),
         },
         surround: SurroundDto { enabled: get(take("SurroundEnabled")), status: get(take("SurroundStatus")) },
+        chat_mix: ChatMixDto {
+            available: get(take("CanMixChat")),
+            enabled: get(take("ChatMixEnabled")),
+            status: get(take("ChatMixStatus")),
+        },
         volume: VolumeDto { available: get(take("VolumeAvailable")), percent: get(take("Volume")) },
         model: ModelDto::lookup(&model_id),
         unverified: UnverifiedDto {

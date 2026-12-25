@@ -8,6 +8,7 @@
 //! it.
 
 mod brir;
+mod chatmix;
 mod dbus_service;
 mod device;
 mod eq;
@@ -33,8 +34,8 @@ fn main() -> ExitCode {
     }
 }
 
-/// Claims the D-Bus name, then starts the EQ, surround, the updater, the D-Bus
-/// interface, the tray icon, and the one worker thread that owns the headset.
+/// Claims the D-Bus name, then starts the EQ, surround, the game/chat dial,
+/// the updater, the D-Bus interface, the tray icon, and the one worker thread that owns the headset.
 /// Everything else in the process (the tray's own render methods, and every
 /// D-Bus client) only ever reads their state or sends them commands.
 fn run() -> Result<(), Box<dyn std::error::Error>> {
@@ -52,6 +53,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let notifier = notifier::Notifier::default();
     let eq = eq::spawn(notifier.clone());
     let surround = surround::spawn(notifier.clone(), eq.clone());
+    let chat_mix = chatmix::spawn(shared.clone(), notifier.clone());
     let updater = update::spawn(notifier.clone());
     let volume = volume::spawn(notifier.clone());
 
@@ -59,12 +61,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         &connection,
         shared.clone(),
         commands.clone(),
-        dbus_service::Workers { eq: eq.clone(), surround: surround.clone(), updater: updater.clone(), volume },
+        dbus_service::Workers { eq: eq.clone(), surround: surround.clone(), chat_mix: chat_mix.clone(), updater: updater.clone(), volume },
         notifier.clone(),
     )?;
     // The icon is a convenience; the headset, EQ and updates must keep
     // working for the window, widget and CLI without it.
-    let tray_refresh = match tray::spawn(shared.clone(), commands, eq, surround, updater) {
+    let tray_refresh = match tray::spawn(shared.clone(), commands, eq, surround, chat_mix.clone(), updater) {
         Ok(handle) => Some(tray::refresh(handle)),
         Err(e) => {
             eprintln!("quantumengined: no tray icon: {e}");
@@ -75,6 +77,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     notifier.set(move || {
         dbus_refresh();
         mic_refresh();
+        chat_mix.send(chatmix::Command::Follow);
         if let Some(refresh) = &tray_refresh {
             refresh();
         }

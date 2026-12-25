@@ -59,6 +59,8 @@ function onVolumeInput(event: Event) {
 const surround = computed(() => app.state.surround);
 const surroundOn = computed(() => app.serviceUp && surround.value.enabled);
 
+const chatMix = computed(() => app.state.chatMix);
+
 const anc = computed(() => (app.ready ? app.headset.anc : ""));
 const sidetone = computed(() => (app.ready ? app.headset.sidetone : ""));
 
@@ -138,6 +140,22 @@ const noiseHint = computed(() => {
         />
         <span class="mark" aria-hidden="true" :style="{ '--p': BOOST_FROM / MAX_VOLUME }">100%</span>
       </div>
+    </PanelField>
+    <PanelField
+      v-if="app.serviceUp && chatMix.available"
+      title="Game/chat dial"
+      hint="Adds an output, “QuantumEngine Chat”. Choose it as the output in your voice chat app; everything else counts as game. The dial on the headset then turns one down as you move it towards the other. The EQ leaves chat alone."
+    >
+      <template #aside>
+        <ToggleSwitch
+          label="Game/chat dial"
+          :checked="chatMix.enabled"
+          :pending="app.pending?.startsWith('chatmix:') ?? false"
+          :disabled="app.pending !== null"
+          @toggle="app.setChatMix"
+        />
+      </template>
+      <p v-if="chatMix.status && chatMix.enabled" class="status"><CircleAlert :size="15" :stroke-width="1.75" />{{ chatMix.status }}</p>
     </PanelField>
     <PanelField
       title="Virtual surround 7.1"

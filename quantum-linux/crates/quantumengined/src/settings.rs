@@ -16,6 +16,7 @@ use std::sync::Mutex;
 pub struct Settings {
     pub eq: EqSettings,
     pub surround: SurroundSettings,
+    pub chat_mix: ChatMixSettings,
     pub updates: UpdateSettings,
     /// What the user chose for each unverified model, by `vendor:product`.
     pub unverified: BTreeMap<String, UnverifiedChoice>,
@@ -33,6 +34,12 @@ pub struct UnverifiedChoice {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SurroundSettings {
+    pub enabled: bool,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ChatMixSettings {
     pub enabled: bool,
 }
 

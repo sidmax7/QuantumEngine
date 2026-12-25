@@ -187,6 +187,7 @@ function scenarioState(scenario: string): StateDto {
             previewing: false,
           },
     surround: { enabled: false, status: "" },
+    chatMix: { available: q650, enabled: false, status: "" },
     volume: { available: ready || scenario === "update", percent: 85 },
     unverified:
       scenario === "unverifiedMic"
@@ -309,6 +310,9 @@ export function installMock(scenario: string) {
           return a.percent;
         case "set_surround_enabled":
           await change((s) => (s.surround.enabled = a.enabled as boolean), 500);
+          return a.enabled;
+        case "set_chat_mix_enabled":
+          await change((s) => (s.chatMix.enabled = a.enabled as boolean), 500);
           return a.enabled;
         case "eq_profile_bands": {
           const name = a.name as string;

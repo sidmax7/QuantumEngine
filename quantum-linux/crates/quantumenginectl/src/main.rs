@@ -30,6 +30,9 @@ COMMANDS:
     auto-off [never|30|60|120]  show or set the minutes without sound before
                                 the headset switches off (Quantum 650)
     dial                        game/chat dial position, 0-16
+    chatmix [on|off]            show or set a separate output for voice chat
+                                that the dial turns up and down against
+                                everything else (Quantum 650)
     lights [on|off]             show or set the lights
     rgb <zone> <effect> <colour>...
                                 configure lighting and switch it on
@@ -229,6 +232,7 @@ fn run(args: &[String], json: bool) -> Result<(), String> {
         "watch" => cmd_watch(&proxy, json)?,
         "eq" => cmd_eq(&proxy, params, json)?,
         "surround" => cmd_surround(&proxy, params, json)?,
+        "chatmix" => cmd_chat_mix(&proxy, params, json)?,
         "volume" => cmd_volume(&proxy, params, json)?,
         "unverified" => cmd_unverified(&proxy, params, json)?,
         "update" => cmd_update(&proxy, params, json)?,
@@ -268,6 +272,7 @@ fn cmd_status(proxy: &HeadsetProxyBlocking, json: bool) -> Result<(), String> {
     let firmware = proxy.firmware().map_err(dbus_err)?;
     let eq = Eq::read(proxy)?;
     let surround = Surround::read(proxy)?;
+    let chat_mix = ChatMix::read(proxy);
     let update = UpdateInfo::read(proxy)?;
     // The headset being served, or else an unverified one that is plugged in.
     // An older service has neither property.
@@ -283,7 +288,7 @@ fn cmd_status(proxy: &HeadsetProxyBlocking, json: bool) -> Result<(), String> {
             "{{\"link\":\"{link}\",\"battery_percent\":{battery},\"charging\":{charging},\"can_mute_mic\":{can_mute},\"mic_muted\":{mic_muted},\
              \"auto_off_minutes\":{},\"auto_off_choices\":[{}],\"anc\":\"{anc}\",\"sidetone\":\"{sidetone}\",\
              \"mic_active\":{mic_active},\"dial\":{dial},\"lights_on\":{lights_on},\"device_name\":\"{}\",\"serial\":\"{}\",\"firmware\":[{}],\
-             \"eq\":{},\"surround\":{},\"volume\":{},\"update\":{},\"model\":{}}}",
+             \"eq\":{},\"surround\":{},\"chat_mix\":{},\"volume\":{},\"update\":{},\"model\":{}}}",
             if auto_off_choices.is_empty() { "null".into() } else { auto_off.to_string() },
             auto_off_choices.iter().map(u16::to_string).collect::<Vec<_>>().join(","),
             escape(&device_name),
@@ -291,6 +296,7 @@ fn cmd_status(proxy: &HeadsetProxyBlocking, json: bool) -> Result<(), String> {
             fw.join(","),
             eq.json(),
             surround.json(),
+            chat_mix.as_ref().map_or("null".into(), ChatMix::json),
             volume_json(proxy),
             update.json(),
             model_json(&model_id, model)
@@ -334,6 +340,9 @@ fn cmd_status(proxy: &HeadsetProxyBlocking, json: bool) -> Result<(), String> {
         }
         println!("eq:        {}", eq.summary());
         println!("surround:  {}", surround.summary());
+        if let Some(chat_mix) = &chat_mix {
+            println!("chat mix:  {}", chat_mix.summary());
+        }
         if let (Ok(true), Ok(percent)) = (proxy.volume_available(), proxy.volume()) {
             println!("volume:    {percent}%");
         }
@@ -424,6 +433,46 @@ fn cmd_surround(proxy: &HeadsetProxyBlocking, params: &[String], json: bool) -> 
     } else {
         println!("{}", surround.summary());
     }
+    Ok(())
+}
+
+struct ChatMix {
+    enabled: bool,
+    status: String,
+}
+
+impl ChatMix {
+    /// Nothing for a headset that mixes game and chat by itself, or from a
+    /// service too old to do it.
+    fn read(proxy: &HeadsetProxyBlocking) -> Option<Self> {
+        proxy.can_mix_chat().unwrap_or(false).then(|| Self {
+            enabled: proxy.chat_mix_enabled().unwrap_or(false),
+            status: proxy.chat_mix_status().unwrap_or_default(),
+        })
+    }
+
+    fn summary(&self) -> String {
+        let mut text = if self.enabled { "on (QuantumEngine Chat)" } else { "off" }.to_string();
+        if !self.status.is_empty() {
+            text.push_str(&format!(" — {}", self.status));
+        }
+        text
+    }
+
+    fn json(&self) -> String {
+        format!("{{\"enabled\":{},\"status\":\"{}\"}}", self.enabled, escape(&self.status))
+    }
+}
+
+fn cmd_chat_mix(proxy: &HeadsetProxyBlocking, params: &[String], json: bool) -> Result<(), String> {
+    match params.first().map(String::as_str) {
+        None => {}
+        Some("on") => drop(proxy.set_chat_mix_enabled(true).map_err(dbus_err)?),
+        Some("off") => drop(proxy.set_chat_mix_enabled(false).map_err(dbus_err)?),
+        Some(other) => return Err(format!("chatmix takes on or off, not '{other}'")),
+    }
+    let chat_mix = ChatMix::read(proxy).ok_or("this headset mixes game and chat by itself, or it is off")?;
+    println!("{}", if json { chat_mix.json() } else { chat_mix.summary() });
     Ok(())
 }
 

@@ -242,6 +242,13 @@ pub async fn set_surround_enabled(link: Shared<'_>, enabled: bool) -> Result<boo
     with_proxy(&link, move |p| p.set_surround_enabled(enabled)).await
 }
 
+/// Adds or removes the chat output that the headset's dial mixes with the rest.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_chat_mix_enabled(link: Shared<'_>, enabled: bool) -> Result<bool> {
+    with_proxy(&link, move |p| p.set_chat_mix_enabled(enabled)).await
+}
+
 /// Sets the headset output's volume (0 to 150) and returns what it reads back as.
 #[tauri::command]
 #[specta::specta]

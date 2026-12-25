@@ -148,6 +148,9 @@ pub struct Snapshot {
     /// what it can be set to; nothing on a model without the setting.
     pub auto_off: Option<u16>,
     pub auto_off_choices: &'static [u16],
+    /// Whether game and chat share one output, so the dial only reports where
+    /// it is and mixing them is up to the PC (see `chatmix`).
+    pub single_output: bool,
     pub dial: Option<u8>,
     pub lights_on: Option<bool>,
     pub device_name: String,
@@ -575,6 +578,7 @@ impl<F: Fn()> Worker<F> {
                 s.mic_muted = mic_muted;
                 s.auto_off = auto_off;
                 s.auto_off_choices = auto_off_choices;
+                s.single_output = h.single_output();
                 s.dial = dial;
                 s.lights_on = lights_on;
                 s.device_name = device_name.unwrap_or_default();

@@ -370,6 +370,13 @@ impl Headset {
         self.is_envelope()
     }
 
+    /// Whether game and chat share one sound output, so that the dial only
+    /// reports where it is and mixing the two is up to the PC. An 810 has an
+    /// output for each and mixes them itself.
+    pub fn single_output(&self) -> bool {
+        self.is_envelope()
+    }
+
     /// The waits before switching off the headset offers, in minutes (0 is
     /// never), or nothing when it has no such setting.
     pub fn auto_off_choices(&self) -> &'static [u16] {

@@ -40,6 +40,7 @@ const EMPTY_STATE: StateDto = {
   },
   eq: { enabled: false, profile: "", profiles: [], correction: "", status: "", custom: [], previewing: false },
   surround: { enabled: false, status: "" },
+  chatMix: { available: false, enabled: false, status: "" },
   volume: { available: false, percent: 0 },
   update: { serviceVersion: "", available: "", canInstall: false, status: "", busy: false, checks: true },
   unverified: { id: "", name: "", access: "", inUse: false, allowed: [], model: null },
@@ -253,6 +254,7 @@ export const useApp = defineStore("app", () => {
   const setUnverified = (inUse: boolean, allowed: string[]) => run("unverified:set", () => api.setUnverified(inUse, allowed));
   const grantAccess = () => run("unverified:grant", () => api.grantUnverifiedAccess());
   const setSurround = (on: boolean) => run(`surround:${on}`, () => api.setSurround(on));
+  const setChatMix = (on: boolean) => run(`chatmix:${on}`, () => api.setChatMix(on));
   /** The volume follows the slider live, so it neither takes the one-command lock nor shows a spinner. */
   async function setVolume(percent: number) {
     try {
@@ -319,6 +321,7 @@ export const useApp = defineStore("app", () => {
     setEqProfile,
     setEqCorrection,
     setSurround,
+    setChatMix,
     setVolume,
     probeText,
     probeUnverified,

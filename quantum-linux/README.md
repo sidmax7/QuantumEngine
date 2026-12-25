@@ -32,6 +32,7 @@ hardware.
 | EQ: JBL's headset tuning (810), 19 sound profiles, your own and imported ones | ✓ | ✓ |
 | Volume of the headset's output, up to 150% | ✓ | ✓ `volume` |
 | Virtual 7.1 surround | ✓ | ✓ |
+| Game/chat dial with a chat output of its own (650) | ✓ | ✓ `chatmix` |
 | Updates from GitHub releases | ✓ | ✓ |
 
 **Not available:** these settings aren't exposed over the dongle, or haven't
@@ -235,6 +236,19 @@ code or data:
 It needs PipeWire's convolver, which comes with `pipewire-audio`, and
 libmysofa. It won't sound exactly like JBL's processing, whose head-model data
 and DTS stage are theirs and stay out of this project.
+
+## Game/chat dial
+
+The Quantum 810 has a Game and a Chat output and mixes them itself. The Quantum
+650 is a single output on Linux, and its dial only reports where it is, so
+QuantumEngine does the mixing. Switch on **Game/chat dial** in the window or the
+tray menu, or run `quantumenginectl chatmix on`, then choose **QuantumEngine
+Chat** as the output in your voice chat app. Everything else that plays on the
+headset is game. In the middle both are at full level; towards one end the other
+is turned down until it is silent. The headset's volume still sets both, and the
+EQ leaves chat alone. If the dongle was unplugged or the service restarted while
+the chat app was playing, it may need to be pointed at **QuantumEngine Chat**
+again.
 
 ## Updates
 

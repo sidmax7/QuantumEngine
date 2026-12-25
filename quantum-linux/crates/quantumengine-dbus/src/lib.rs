@@ -321,6 +321,23 @@ pub trait Headset {
 
     fn set_surround_enabled(&self, enabled: bool) -> zbus::Result<bool>;
 
+    // The game/chat dial of a headset with a single output (Quantum 650): the
+    // service adds a "QuantumEngine Chat" output and turns it and everything
+    // else on the headset up and down against each other as the dial moves.
+
+    /// Whether the headset needs this. False for one that mixes by itself.
+    #[zbus(property)]
+    fn can_mix_chat(&self) -> zbus::Result<bool>;
+
+    #[zbus(property)]
+    fn chat_mix_enabled(&self) -> zbus::Result<bool>;
+
+    /// Why it isn't working (e.g. the dongle is unplugged), or empty.
+    #[zbus(property)]
+    fn chat_mix_status(&self) -> zbus::Result<String>;
+
+    fn set_chat_mix_enabled(&self, enabled: bool) -> zbus::Result<bool>;
+
     // The headset output's volume: the same one the desktop's slider moves,
     // up to 150%, where the part above 100% is a boost that can distort.
 

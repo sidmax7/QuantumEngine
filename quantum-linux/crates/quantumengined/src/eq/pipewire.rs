@@ -13,9 +13,8 @@
 //! output alone.
 
 use super::biquad::Coefficients;
-use crate::pwgraph::{node_id, quoted, Graph};
+use crate::pwgraph::{node_id, quoted, set_props, Graph};
 use std::fmt::Write as _;
-use std::process::{Command, Stdio};
 
 /// Up to 18 bands of a custom profile, 5 of JBL's tuning, and the turn-down.
 pub const SLOTS: usize = 24;
@@ -64,17 +63,7 @@ impl Filter {
     /// Replaces every slot's coefficients in place.
     pub fn set(&mut self, chain: &Chain) -> Result<(), String> {
         let id = node_id(self.graph.node_name())?.ok_or("the PipeWire EQ filter has gone away")?;
-        let out = Command::new("pw-cli")
-            .args(["set-param", &id.to_string(), "Props", &props(chain)])
-            .stdin(Stdio::null())
-            .output()
-            .map_err(|e| format!("cannot run pw-cli: {e}"))?;
-        // pw-cli reports a failed set-param on stdout and still exits 0.
-        let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-        if !out.status.success() || text.contains("Error") || text.contains("error") {
-            return Err(format!("pw-cli set-param failed: {}", text.trim()));
-        }
-        Ok(())
+        set_props(id, &props(chain))
     }
 
     pub fn is_running(&mut self) -> bool {
@@ -203,6 +192,7 @@ mod tests {
 #[cfg(test)]
 mod live_tests {
     use super::*;
+    use std::process::Command;
     use std::time::Duration;
 
     /// Run with `cargo test -- --ignored`. Matches no device, so nothing is

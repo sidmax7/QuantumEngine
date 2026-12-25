@@ -1,6 +1,6 @@
 //! Runs a PipeWire filter-chain in a child `pipewire -c` process, and the few
-//! questions about the PipeWire graph the EQ and surround need answered
-//! (`pw-dump`, `wpctl`). Both features are one of these graphs.
+//! questions about the PipeWire graph the EQ, surround and the game/chat dial
+//! need answered (`pw-dump`, `wpctl`). Each of them is one of these graphs.
 
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
@@ -129,6 +129,21 @@ pub fn set_default(id: u64) -> Result<(), String> {
         .map_err(|e| format!("cannot run wpctl: {e}"))?;
     if !out.status.success() {
         return Err(format!("wpctl set-default failed: {}", String::from_utf8_lossy(&out.stderr).trim()));
+    }
+    Ok(())
+}
+
+/// Changes a running filter's controls (`props` in PipeWire's config syntax).
+pub fn set_props(id: u64, props: &str) -> Result<(), String> {
+    let out = Command::new("pw-cli")
+        .args(["set-param", &id.to_string(), "Props", props])
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| format!("cannot run pw-cli: {e}"))?;
+    // pw-cli reports a failed set-param on stdout and still exits 0.
+    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    if !out.status.success() || text.contains("Error") || text.contains("error") {
+        return Err(format!("pw-cli set-param failed: {}", text.trim()));
     }
     Ok(())
 }

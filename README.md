@@ -31,7 +31,8 @@ the app, widget and CLI talk to it over D-Bus. No Windows or vendor software nee
 - Volume, with a boost up to 150%
 - Virtual 7.1 surround sound
 - On the Quantum 650, which has no noise control or lights: mute the microphone,
-  set the automatic power-off, and see whether it is charging
+  set the automatic power-off, see whether it is charging, and give voice chat an
+  output of its own that the headset's game/chat dial mixes with everything else
 
 Hardware volume isn't supported over the dongle, nor is the 810's auto-off timer.
 

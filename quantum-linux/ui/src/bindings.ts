@@ -54,6 +54,8 @@ export const commands = {
 	importEqProfile: () => typedError<string | null, string>(__TAURI_INVOKE("import_eq_profile")),
 	/**  Virtual 7.1 surround; on also makes it the default output. */
 	setSurroundEnabled: (enabled: boolean) => typedError<boolean, string>(__TAURI_INVOKE("set_surround_enabled", { enabled })),
+	/**  Adds or removes the chat output that the headset's dial mixes with the rest. */
+	setChatMixEnabled: (enabled: boolean) => typedError<boolean, string>(__TAURI_INVOKE("set_chat_mix_enabled", { enabled })),
 	/**  Sets the headset output's volume (0 to 150) and returns what it reads back as. */
 	setVolume: (percent: number) => typedError<number, string>(__TAURI_INVOKE("set_volume", { percent })),
 	/**  Reads what an unverified model answers to, as text to paste into an issue. */
@@ -95,6 +97,15 @@ export type BandDto = {
 	/**  dB; ignored by the pass filters. */
 	gain: number | null,
 	q: number | null,
+};
+
+/**  The game/chat dial of a headset with a single output, mixed on this PC. */
+export type ChatMixDto = {
+	/**  False for a headset that mixes by itself. */
+	available: boolean,
+	enabled: boolean,
+	/**  Why it isn't working, or empty. */
+	status: string,
 };
 
 export type EffectDto = {
@@ -229,6 +240,7 @@ export type StateDto = {
 	headset: HeadsetDto,
 	eq: EqDto,
 	surround: SurroundDto,
+	chatMix: ChatMixDto,
 	volume: VolumeDto,
 	update: UpdateDto,
 	unverified: UnverifiedDto,

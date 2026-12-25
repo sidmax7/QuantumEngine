@@ -28,6 +28,7 @@ pub struct StateDto {
     pub headset: HeadsetDto,
     pub eq: EqDto,
     pub surround: SurroundDto,
+    pub chat_mix: ChatMixDto,
     pub volume: VolumeDto,
     pub update: UpdateDto,
     pub unverified: UnverifiedDto,
@@ -139,6 +140,17 @@ pub struct VolumeDto {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SurroundDto {
+    pub enabled: bool,
+    /// Why it isn't working, or empty.
+    pub status: String,
+}
+
+/// The game/chat dial of a headset with a single output, mixed on this PC.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatMixDto {
+    /// False for a headset that mixes by itself.
+    pub available: bool,
     pub enabled: bool,
     /// Why it isn't working, or empty.
     pub status: String,
@@ -262,6 +274,7 @@ impl Default for StateDto {
                 previewing: false,
             },
             surround: SurroundDto { enabled: false, status: String::new() },
+            chat_mix: ChatMixDto { available: false, enabled: false, status: String::new() },
             volume: VolumeDto { available: false, percent: 0 },
             unverified: UnverifiedDto {
                 id: String::new(),
