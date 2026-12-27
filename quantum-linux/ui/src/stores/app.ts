@@ -68,11 +68,14 @@ export interface Toast {
   message: string;
 }
 
+const DEFAULT_ZONE: ZoneDto = { brightness: 100, speed: 50, colours: ["#8a3cff"], effect: 0 };
+
 function cloneLighting(l: LightingDto): LightingDto {
+  const notch = l.notch ?? DEFAULT_ZONE;
   return {
     logo: { ...l.logo, colours: [...l.logo.colours] },
     ring: { ...l.ring, colours: [...l.ring.colours] },
-    notch: { ...l.notch, colours: [...l.notch.colours] },
+    notch: { ...notch, colours: [...notch.colours] },
   };
 }
 
@@ -128,7 +131,15 @@ export const useApp = defineStore("app", () => {
   const lightingDirty = computed(() => {
     const a = applied.value;
     const d = draft.value;
-    return !!a && !!d && !(sameZone(a.logo, d.logo) && sameZone(a.ring, d.ring) && sameZone(a.notch, d.notch));
+    return (
+      !!a &&
+      !!d &&
+      !(
+        sameZone(a.logo, d.logo) &&
+        sameZone(a.ring, d.ring) &&
+        sameZone(a.notch ?? DEFAULT_ZONE, d.notch ?? DEFAULT_ZONE)
+      )
+    );
   });
 
   let toastId = 0;
