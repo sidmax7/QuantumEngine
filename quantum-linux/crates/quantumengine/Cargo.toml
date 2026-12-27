@@ -1,6 +1,6 @@
 [package]
 name = "quantumengine"
-description = "Desktop window for JBL Quantum 810 Wireless headsets on Linux (Tauri shell over the quantumengined service)"
+description = "Desktop window for JBL Quantum 810 and 650 Wireless headsets on Linux (Tauri shell over the quantumengined service)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

@@ -51,6 +51,13 @@ PlasmoidItem {
     property bool volumeDragging: false
     property string anc: "off"
     property bool lightsOn: false
+    // Not on every model: the Quantum 650 has no noise control or lights, but
+    // can mute its microphone and says when it is charging.
+    property bool hasNoiseControl: true
+    property bool hasLights: true
+    property bool charging: false
+    property bool canMuteMic: false
+    property bool micMuted: false
 
     // The EQ runs on the PC, so it's usable whenever the service answers,
     // headset connected or not. Older services don't report it at all.
@@ -73,7 +80,7 @@ PlasmoidItem {
 
     readonly property bool serviceUp: link !== "" && statusError === ""
     readonly property bool ready: link === "ready" && statusError === ""
-    readonly property bool batteryLow: ready && !modelWired && battery <= lowBattery
+    readonly property bool batteryLow: ready && !modelWired && !charging && battery <= lowBattery
 
     function statusText() {
         if (statusError !== "") {
@@ -98,7 +105,7 @@ PlasmoidItem {
             return "battery-missing-symbolic";
         }
         const step = Math.round(battery / 10) * 10;
-        return `battery-${String(step).padStart(3, "0")}-symbolic`;
+        return `battery-${String(step).padStart(3, "0")}${charging ? "-charging" : ""}-symbolic`;
     }
 
     function runSet(command) {
@@ -112,6 +119,14 @@ PlasmoidItem {
         }
         anc = mode; // optimistic; the next status read corrects it if it failed
         runSet(`quantumenginectl anc ${mode}`);
+    }
+
+    function setMicMuted(muted) {
+        if (busy) {
+            return;
+        }
+        micMuted = muted;
+        runSet(`quantumenginectl mute ${muted ? "on" : "off"}`);
     }
 
     function setLights(on) {
@@ -167,8 +182,17 @@ PlasmoidItem {
     toolTipSubText: {
         const eq = eqSupported ? ` · EQ ${eqEnabled ? eqProfile : "off"}` : "";
         const update = updateVersion !== "" ? `\nUpdate ${updateVersion} available` : "";
-        const power = modelWired ? "Wired" : `Battery ${battery}% · ANC ${ancLabel(anc)}`;
-        return (ready ? `${power} · Lights ${lightsOn ? "on" : "off"}${eq}` : statusText()) + update;
+        const parts = [modelWired ? "Wired" : `Battery ${battery}%${charging ? ", charging" : ""}`];
+        if (hasNoiseControl && !modelWired) {
+            parts.push(`ANC ${ancLabel(anc)}`);
+        }
+        if (canMuteMic) {
+            parts.push(micMuted ? "Mic muted" : "Mic on");
+        }
+        if (hasLights) {
+            parts.push(`Lights ${lightsOn ? "on" : "off"}`);
+        }
+        return (ready ? parts.join(" · ") + eq : statusText()) + update;
     }
 
     function ancLabel(mode) {
@@ -206,11 +230,18 @@ PlasmoidItem {
                     root.modelVerified = s.model ? s.model.verified : true;
                     root.modelWired = s.model ? s.model.family === "wired" : false;
                     root.battery = s.battery_percent;
+                    // Older services leave these out: an 810 has the first
+                    // two and not the others.
+                    root.hasNoiseControl = s.model && s.model.has_noise_control !== undefined ? s.model.has_noise_control : true;
+                    root.hasLights = s.model && s.model.has_lights !== undefined ? s.model.has_lights : true;
+                    root.charging = s.charging === true;
+                    root.canMuteMic = s.can_mute_mic === true;
                     // Don't let a poll that raced a command overwrite the
                     // optimistic value before that command has answered.
                     if (!root.busy) {
                         root.anc = s.anc;
                         root.lightsOn = s.lights_on;
+                        root.micMuted = s.mic_muted === true;
                         if (!root.volumeDragging) {
                             root.volumePercent = s.volume ? s.volume.percent : -1;
                         }
@@ -329,7 +360,7 @@ PlasmoidItem {
                     level: 4
                     text: root.modelName !== "" && root.link === "ready"
                         ? root.modelName + (root.modelVerified ? "" : " (unverified)")
-                        : "JBL Quantum 810"
+                        : "JBL Quantum"
                 }
                 PlasmaComponents3.Label {
                     Layout.fillWidth: true
@@ -427,7 +458,7 @@ PlasmoidItem {
                     PlasmaComponents3.Label {
                         Layout.alignment: Qt.AlignBottom
                         Layout.bottomMargin: Kirigami.Units.smallSpacing
-                        text: root.batteryLow ? "Low battery" : "Battery"
+                        text: root.charging ? "Charging" : root.batteryLow ? "Low battery" : "Battery"
                         opacity: 0.7
                     }
                 }
@@ -440,9 +471,41 @@ PlasmoidItem {
             }
         }
 
+        // Microphone mute, in noise control's place: no model has both.
+        RowLayout {
+            visible: root.ready && root.canMuteMic
+            Layout.fillWidth: true
+            Layout.column: root.wideLayout ? 1 : 0
+            Layout.row: root.wideLayout ? root.firstControlRow : root.firstControlRow + 1
+            Layout.leftMargin: Kirigami.Units.smallSpacing
+            Layout.rightMargin: Kirigami.Units.smallSpacing
+            spacing: Kirigami.Units.largeSpacing
+
+            Kirigami.Icon {
+                source: root.micMuted ? "microphone-sensitivity-muted-symbolic" : "microphone-sensitivity-high-symbolic"
+                Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
+                Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
+            }
+
+            PlasmaComponents3.Label {
+                Layout.fillWidth: true
+                text: "Mute microphone"
+                font.bold: true
+            }
+
+            PlasmaComponents3.Switch {
+                checked: root.micMuted
+                enabled: !root.busy
+                onToggled: {
+                    root.setMicMuted(checked);
+                    checked = Qt.binding(() => root.micMuted);
+                }
+            }
+        }
+
         // Noise control: one of three, always exactly one selected.
         ColumnLayout {
-            visible: root.ready && !root.modelWired
+            visible: root.ready && !root.modelWired && root.hasNoiseControl
             Layout.fillWidth: true
             Layout.column: root.wideLayout ? 1 : 0
             Layout.row: root.wideLayout ? root.firstControlRow : root.firstControlRow + 1
@@ -496,7 +559,7 @@ PlasmoidItem {
 
         // Lights.
         RowLayout {
-            visible: root.ready
+            visible: root.ready && root.hasLights
             Layout.fillWidth: true
             Layout.column: root.wideLayout ? 1 : 0
             Layout.row: root.firstControlRow + (root.wideLayout ? 1 : 2)

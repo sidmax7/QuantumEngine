@@ -143,15 +143,18 @@ impl Sidetone {
 pub enum Zone {
     Logo,
     Ring,
+    /// Bottom earcup tip on models that have it (Quantum 910/910P/910X/One).
+    Notch,
 }
 
 impl Zone {
-    pub const ALL: [Zone; 2] = [Zone::Logo, Zone::Ring];
+    pub const ALL: [Zone; 3] = [Zone::Logo, Zone::Ring, Zone::Notch];
 
     pub fn as_byte(self) -> u8 {
         match self {
             Self::Logo => 0x00,
             Self::Ring => 0x01,
+            Self::Notch => 0x02,
         }
     }
 
@@ -159,6 +162,7 @@ impl Zone {
         match self {
             Self::Logo => "logo",
             Self::Ring => "ring",
+            Self::Notch => "notch",
         }
     }
 }
@@ -229,11 +233,11 @@ impl Effect {
     }
 
     /// Whether JBL offers this effect on `zone`: the spins and rise move
-    /// around the ring, so the logo doesn't get them.
+    /// around the ring, so the logo and notch don't get them.
     pub fn suits(self, zone: Zone) -> bool {
         match zone {
             Zone::Ring => self.is_known(),
-            Zone::Logo => matches!(self, Self::SOLID | Self::BREATHING | Self::WAVE | Self::GLITCH),
+            Zone::Logo | Zone::Notch => matches!(self, Self::SOLID | Self::BREATHING | Self::WAVE | Self::GLITCH),
         }
     }
 }
@@ -311,5 +315,17 @@ mod tests {
         }
         // An untested value stays representable but unnamed.
         assert_eq!(Effect(0x40).name(), None);
+    }
+
+    #[test]
+    fn notch_zone_matches_vendor_group_and_non_ring_effects() {
+        assert_eq!(Zone::Notch.as_byte(), 0x02);
+        assert_eq!(Zone::Notch.as_str(), "notch");
+        assert!(Effect::SOLID.suits(Zone::Notch));
+        assert!(Effect::BREATHING.suits(Zone::Notch));
+        assert!(Effect::WAVE.suits(Zone::Notch));
+        assert!(Effect::GLITCH.suits(Zone::Notch));
+        assert!(!Effect::SPIN_CLOCKWISE.suits(Zone::Notch));
+        assert!(!Effect::RISE.suits(Zone::Notch));
     }
 }

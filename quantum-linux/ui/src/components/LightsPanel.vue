@@ -36,6 +36,7 @@ const zones = computed(() => {
     <div class="zones">
       <ZoneEditor v-if="zones.includes('ring')" zone="ring" title="Ring" />
       <ZoneEditor v-if="zones.includes('logo')" zone="logo" title="Logo" />
+      <ZoneEditor v-if="zones.includes('notch')" zone="notch" title="Notch" />
     </div>
 
     <div class="actions" :class="{ dirty: app.lightingDirty }">

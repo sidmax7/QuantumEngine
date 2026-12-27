@@ -75,6 +75,20 @@ pub async fn set_sidetone(link: Shared<'_>, level: String) -> Result<String> {
     with_proxy(&link, move |p| p.set_sidetone(&level)).await
 }
 
+/// Mutes or unmutes the microphone on the headset; returns the confirmed state.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_mic_muted(link: Shared<'_>, muted: bool) -> Result<bool> {
+    with_proxy(&link, move |p| p.set_mic_muted(muted)).await
+}
+
+/// Minutes without sound before the headset switches off, 0 for never.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_auto_off(link: Shared<'_>, minutes: u16) -> Result<u16> {
+    with_proxy(&link, move |p| p.set_auto_off(minutes)).await
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn set_lights(link: Shared<'_>, on: bool) -> Result<bool> {
@@ -88,14 +102,23 @@ pub fn lighting() -> LightingDto {
     lighting::load()
 }
 
-/// Sends both zones to the headset (which switches the lights on) and
+/// Sends the headset's lighting zones (which switches the lights on) and
 /// remembers them.
 #[tauri::command]
 #[specta::specta]
 pub async fn apply_lighting(link: Shared<'_>, lighting: LightingDto) -> Result<()> {
     let lighting = lighting::validate(lighting)?;
-    let zones = [("logo", &lighting.logo), ("ring", &lighting.ring)]
+    let current = link.state();
+    // Only send "notch" when the active model actually has one; this also
+    // keeps a newer window compatible with an older quantumengined.
+    let has_notch = current
+        .model
+        .as_ref()
+        .or(current.unverified.model.as_ref())
+        .is_some_and(|m| m.zones.iter().any(|z| z == "notch"));
+    let zones = [("logo", &lighting.logo), ("ring", &lighting.ring), ("notch", &lighting.notch)]
         .into_iter()
+        .filter(|(name, _)| *name != "notch" || has_notch)
         .map(|(name, z)| {
             Ok(ZoneLightingArg {
                 zone: name.into(),
@@ -226,6 +249,13 @@ pub async fn grant_unverified_access(link: Shared<'_>) -> Result<()> {
 #[specta::specta]
 pub async fn set_surround_enabled(link: Shared<'_>, enabled: bool) -> Result<bool> {
     with_proxy(&link, move |p| p.set_surround_enabled(enabled)).await
+}
+
+/// Adds or removes the chat output that the headset's dial mixes with the rest.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_chat_mix_enabled(link: Shared<'_>, enabled: bool) -> Result<bool> {
+    with_proxy(&link, move |p| p.set_chat_mix_enabled(enabled)).await
 }
 
 /// Sets the headset output's volume (0 to 150) and returns what it reads back as.

@@ -12,11 +12,15 @@ export const commands = {
 	setAnc: (mode: string) => typedError<string, string>(__TAURI_INVOKE("set_anc", { mode })),
 	/**  `"off"`, `"low"`, `"mid"` or `"high"`; returns the confirmed level. */
 	setSidetone: (level: string) => typedError<string, string>(__TAURI_INVOKE("set_sidetone", { level })),
+	/**  Mutes or unmutes the microphone on the headset; returns the confirmed state. */
+	setMicMuted: (muted: boolean) => typedError<boolean, string>(__TAURI_INVOKE("set_mic_muted", { muted })),
+	/**  Minutes without sound before the headset switches off, 0 for never. */
+	setAutoOff: (minutes: number) => typedError<number, string>(__TAURI_INVOKE("set_auto_off", { minutes })),
 	setLights: (on: boolean) => typedError<boolean, string>(__TAURI_INVOKE("set_lights", { on })),
 	/**  The lighting last applied from this window. */
 	lighting: () => __TAURI_INVOKE<LightingDto>("lighting"),
 	/**
-	 *  Sends both zones to the headset (which switches the lights on) and
+	 *  Sends the headset's lighting zones (which switches the lights on) and
 	 *  remembers them.
 	 */
 	applyLighting: (lighting: LightingDto) => typedError<null, string>(__TAURI_INVOKE("apply_lighting", { lighting })),
@@ -50,6 +54,8 @@ export const commands = {
 	importEqProfile: () => typedError<string | null, string>(__TAURI_INVOKE("import_eq_profile")),
 	/**  Virtual 7.1 surround; on also makes it the default output. */
 	setSurroundEnabled: (enabled: boolean) => typedError<boolean, string>(__TAURI_INVOKE("set_surround_enabled", { enabled })),
+	/**  Adds or removes the chat output that the headset's dial mixes with the rest. */
+	setChatMixEnabled: (enabled: boolean) => typedError<boolean, string>(__TAURI_INVOKE("set_chat_mix_enabled", { enabled })),
 	/**  Sets the headset output's volume (0 to 150) and returns what it reads back as. */
 	setVolume: (percent: number) => typedError<number, string>(__TAURI_INVOKE("set_volume", { percent })),
 	/**  Reads what an unverified model answers to, as text to paste into an issue. */
@@ -93,11 +99,20 @@ export type BandDto = {
 	q: number | null,
 };
 
+/**  The game/chat dial of a headset with a single output, mixed on this PC. */
+export type ChatMixDto = {
+	/**  False for a headset that mixes by itself. */
+	available: boolean,
+	enabled: boolean,
+	/**  Why it isn't working, or empty. */
+	status: string,
+};
+
 export type EffectDto = {
 	id: number,
 	/**  Human-readable, e.g. `Spin clockwise`. */
 	label: string,
-	/**  The zones it suits: `"logo"`, `"ring"`. */
+	/**  The zones it suits: `"logo"`, `"ring"`, `"notch"`. */
 	zones: string[],
 };
 
@@ -138,12 +153,24 @@ export type HeadsetDto = {
 	/**  Why the dongle can't be opened, when `link` is `"no_access"`. */
 	linkDetail: string,
 	battery: number,
+	/**  Always false on a model that doesn't say. */
+	charging: boolean,
 	/**  `"off"` | `"on"` | `"talkthru"`. */
 	anc: string,
 	/**  `"off"` | `"low"` | `"mid"` | `"high"`. */
 	sidetone: string,
 	/**  Boom down and not muted. */
 	micActive: boolean,
+	/**
+	 *  Whether the headset can be told to mute its microphone, and so whether
+	 *  `micMuted` means anything.
+	 */
+	canMuteMic: boolean,
+	micMuted: boolean,
+	/**  Minutes without sound before the headset switches off; 0 is never. */
+	autoOff: number,
+	/**  What `autoOff` can be set to, or empty on a model without the setting. */
+	autoOffChoices: number[],
 	/**  0 (full chat) to 16 (full game). */
 	dial: number,
 	lightsOn: boolean,
@@ -172,6 +199,7 @@ export type InfoDto = {
 export type LightingDto = {
 	logo: ZoneDto,
 	ring: ZoneDto,
+	notch?: ZoneDto,
 };
 
 /**  One model from QuantumEngine's catalogue (`jbl_quantum::models`). */
@@ -213,6 +241,7 @@ export type StateDto = {
 	headset: HeadsetDto,
 	eq: EqDto,
 	surround: SurroundDto,
+	chatMix: ChatMixDto,
 	volume: VolumeDto,
 	update: UpdateDto,
 	unverified: UnverifiedDto,
