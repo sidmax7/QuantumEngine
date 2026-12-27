@@ -108,7 +108,7 @@ pub fn lighting() -> LightingDto {
 #[specta::specta]
 pub async fn apply_lighting(link: Shared<'_>, lighting: LightingDto) -> Result<()> {
     let lighting = lighting::validate(lighting)?;
-    let zones = [("logo", &lighting.logo), ("ring", &lighting.ring)]
+    let zones = [("logo", &lighting.logo), ("ring", &lighting.ring), ("notch", &lighting.notch)]
         .into_iter()
         .map(|(name, z)| {
             Ok(ZoneLightingArg {

@@ -112,7 +112,7 @@ export type EffectDto = {
 	id: number,
 	/**  Human-readable, e.g. `Spin clockwise`. */
 	label: string,
-	/**  The zones it suits: `"logo"`, `"ring"`. */
+	/**  The zones it suits: `"logo"`, `"ring"`, `"notch"`. */
 	zones: string[],
 };
 
@@ -199,6 +199,7 @@ export type InfoDto = {
 export type LightingDto = {
 	logo: ZoneDto,
 	ring: ZoneDto,
+	notch?: ZoneDto,
 };
 
 /**  One model from QuantumEngine's catalogue (`jbl_quantum::models`). */

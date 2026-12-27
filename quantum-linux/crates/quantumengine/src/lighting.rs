@@ -8,8 +8,8 @@ use std::path::PathBuf;
 
 impl Default for LightingDto {
     fn default() -> Self {
-        let zone = ZoneDto { brightness: 100, speed: 50, colours: vec!["#8a3cff".into()], effect: Effect::BREATHING.0 };
-        Self { logo: zone.clone(), ring: zone }
+        let zone = ZoneDto::default_zone();
+        Self { logo: zone.clone(), ring: zone.clone(), notch: zone }
     }
 }
 
@@ -38,7 +38,7 @@ pub fn load() -> LightingDto {
 /// 7-10 were never real effects and logos can't spin or rise; those become
 /// Wave, the closest JBL effect.
 fn migrate(mut v: serde_json::Value) -> serde_json::Value {
-    for name in ["logo", "ring"] {
+    for name in ["logo", "ring", "notch"] {
         let Some(zone) = v.get_mut(name).and_then(|z| z.as_object_mut()) else { continue };
         if !zone.contains_key("speed") {
             let old = zone.get("brightness").and_then(|b| b.as_u64()).unwrap_or(100).clamp(25, 100);
@@ -46,7 +46,11 @@ fn migrate(mut v: serde_json::Value) -> serde_json::Value {
             zone.insert("brightness".into(), serde_json::json!(100));
         }
         let effect = zone.get("effect").and_then(|e| e.as_u64()).unwrap_or(0);
-        let zone_kind = if name == "logo" { jbl_quantum::Zone::Logo } else { jbl_quantum::Zone::Ring };
+        let zone_kind = match name {
+            "logo" => jbl_quantum::Zone::Logo,
+            "ring" => jbl_quantum::Zone::Ring,
+            _ => jbl_quantum::Zone::Notch,
+        };
         if effect > 255 || !Effect(effect as u8).suits(zone_kind) {
             zone.insert("effect".into(), serde_json::json!(Effect::WAVE.0));
         }
@@ -68,7 +72,7 @@ pub fn save(lighting: &LightingDto) -> Result<(), String> {
 
 /// Checks what the UI sent before it reaches the headset or the disk.
 pub fn validate(lighting: LightingDto) -> Result<LightingDto, String> {
-    for zone in [&lighting.logo, &lighting.ring] {
+    for zone in [&lighting.logo, &lighting.ring, &lighting.notch] {
         if zone.brightness > 100 {
             return Err("Brightness goes up to 100%.".into());
         }

@@ -884,8 +884,10 @@ fn cmd_rgb(proxy: &HeadsetProxyBlocking, params: &[String]) -> Result<(), String
     let zones: &[Zone] = match *zone_name {
         "logo" => &[Zone::Logo],
         "ring" => &[Zone::Ring],
-        "both" => &Zone::ALL,
-        other => return Err(format!("unknown zone '{other}' (logo, ring, both)")),
+        "notch" => &[Zone::Notch],
+        "both" => &[Zone::Logo, Zone::Ring],
+        "all" => &Zone::ALL,
+        other => return Err(format!("unknown zone '{other}' (logo, ring, notch, both, all)")),
     };
 
     let effect = Effect::from_name(effect_name).ok_or_else(|| {
@@ -911,6 +913,7 @@ fn cmd_rgb(proxy: &HeadsetProxyBlocking, params: &[String]) -> Result<(), String
             zone: match zone {
                 Zone::Logo => "logo".to_string(),
                 Zone::Ring => "ring".to_string(),
+                Zone::Notch => "notch".to_string(),
             },
             brightness,
             speed,

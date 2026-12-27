@@ -9,7 +9,7 @@ import { api, type Band, type Info } from "../api";
 import type { LightingDto, StateDto, ZoneDto } from "../bindings";
 
 export type Section = "sound" | "lights" | "eq" | "device";
-export type ZoneName = "logo" | "ring";
+export type ZoneName = "logo" | "ring" | "notch";
 
 /** Battery level at or below which it's shown as low. */
 export const LOW_BATTERY = 15;
@@ -72,6 +72,7 @@ function cloneLighting(l: LightingDto): LightingDto {
   return {
     logo: { ...l.logo, colours: [...l.logo.colours] },
     ring: { ...l.ring, colours: [...l.ring.colours] },
+    notch: { ...l.notch, colours: [...l.notch.colours] },
   };
 }
 
@@ -127,7 +128,7 @@ export const useApp = defineStore("app", () => {
   const lightingDirty = computed(() => {
     const a = applied.value;
     const d = draft.value;
-    return !!a && !!d && !(sameZone(a.logo, d.logo) && sameZone(a.ring, d.ring));
+    return !!a && !!d && !(sameZone(a.logo, d.logo) && sameZone(a.ring, d.ring) && sameZone(a.notch, d.notch));
   });
 
   let toastId = 0;

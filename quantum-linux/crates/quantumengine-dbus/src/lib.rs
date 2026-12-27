@@ -64,7 +64,7 @@ pub const EQ_MAX_BANDS: usize = 18;
 /// the service converts each side.
 #[derive(Debug, Clone, PartialEq, Eq, Type, Serialize, Deserialize)]
 pub struct ZoneLightingArg {
-    /// `"logo"` or `"ring"`.
+    /// `"logo"`, `"ring"` or `"notch"`.
     pub zone: String,
     /// 0-100; dims the colours (the headset has no brightness setting).
     pub brightness: u8,

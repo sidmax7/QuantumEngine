@@ -177,6 +177,9 @@ impl HeadsetIface {
             if zones.is_empty() {
                 return Err(fdo::Error::InvalidArgs(format!("the {} has no such light", m.name)));
             }
+        } else {
+            // Unlisted models don't advertise Zone::Notch unless the catalogue lists it.
+            zones.retain(|z| z.zone != Zone::Notch);
         }
         let (reply, rx) = mpsc::channel();
         self.dispatch(device::Command::Lighting(zones, reply))?;
@@ -513,8 +516,9 @@ fn parse_zone_lighting(arg: ZoneLightingArg) -> fdo::Result<ZoneLighting> {
     let zone = match arg.zone.as_str() {
         "logo" => Zone::Logo,
         "ring" => Zone::Ring,
+        "notch" => Zone::Notch,
         other => {
-            return Err(fdo::Error::InvalidArgs(format!("unknown zone '{other}' (want logo or ring)")))
+            return Err(fdo::Error::InvalidArgs(format!("unknown zone '{other}' (want logo, ring or notch)")))
         }
     };
     if arg.colours.is_empty() || arg.colours.len() > MAX_SLOTS {

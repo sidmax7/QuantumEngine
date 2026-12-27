@@ -219,6 +219,7 @@ export function installMock(scenario: string) {
   let lighting: LightingDto = {
     ring: { brightness: 90, speed: 50, colours: ["#8a3cff", "#2fb7ff"], effect: 4 },
     logo: { brightness: 100, speed: 50, colours: ["#ffffff"], effect: 0 },
+    notch: { brightness: 100, speed: 50, colours: ["#8a3cff"], effect: 0 },
   };
   const info: InfoDto = {
     version: "0.3.0",
@@ -227,7 +228,7 @@ export function installMock(scenario: string) {
         [1, "Solid", true], [0, "Breathing", true], [2, "Wave", true], [3, "Glitch", true],
         [4, "Spin clockwise", false], [5, "Spin counter clockwise", false], [6, "Rise", false],
       ] as [number, string, boolean][]
-    ).map(([id, label, logo]) => ({ id, label, zones: logo ? ["logo", "ring"] : ["ring"] })),
+    ).map(([id, label, logo]) => ({ id, label, zones: logo ? ["logo", "ring", "notch"] : ["ring"] })),
     maxColours: 10,
     eqFrequencies: FREQS,
     eqMaxBands: 18,

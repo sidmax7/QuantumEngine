@@ -320,6 +320,14 @@ pub struct ZoneDto {
 pub struct LightingDto {
     pub logo: ZoneDto,
     pub ring: ZoneDto,
+    #[serde(default = "ZoneDto::default_zone")]
+    pub notch: ZoneDto,
+}
+
+impl ZoneDto {
+    pub fn default_zone() -> Self {
+        Self { brightness: 100, speed: 50, colours: vec!["#8a3cff".into()], effect: 0 }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
@@ -328,7 +336,7 @@ pub struct EffectDto {
     pub id: u8,
     /// Human-readable, e.g. `Spin clockwise`.
     pub label: String,
-    /// The zones it suits: `"logo"`, `"ring"`.
+    /// The zones it suits: `"logo"`, `"ring"`, `"notch"`.
     pub zones: Vec<String>,
 }
 
