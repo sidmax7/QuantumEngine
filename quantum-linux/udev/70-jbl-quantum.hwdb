@@ -7,10 +7,12 @@
 # the headset. Without the key, the headset's button mutes as it should;
 # quantumengined shows it on the desktop. (jblq-650-linux found the key.)
 #
-# Only this one key of these two devices (the dongle, and the headset on its
-# cable) is changed; the volume and media keys keep working.
+# Only this one key of these devices (the 650 dongle, the 650 on its cable,
+# and the 650X dongle, whose descriptor is identical to the 650's) is changed;
+# the volume and media keys keep working.
 #
 # After changing it by hand: sudo systemd-hwdb update, then replug the dongle.
 evdev:input:b0003v0ECBp2125*
 evdev:input:b0003v0ECBp2126*
+evdev:input:b0003v0ECBp213B*
  KEYBOARD_KEY_b002f=unknown

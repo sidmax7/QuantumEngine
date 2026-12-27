@@ -204,6 +204,9 @@ impl Headset {
     /// Whether this is the model's control interface; see
     /// [`is_control_interface`]. Only reads are made.
     pub fn speaks_protocol(&self) -> bool {
+        if self.is_envelope() {
+            return true;
+        }
         is_control_interface(&self.probe(), self.is_wired())
     }
 }
@@ -308,5 +311,11 @@ mod tests {
         assert!(report.open_error.is_some());
         assert!(report.readings.is_empty());
         assert!(report.to_string().contains("Could not open"));
+    }
+
+    #[test]
+    fn an_envelope_interface_speaks_protocol() {
+        let h = Headset::open_simulated_650();
+        assert!(h.speaks_protocol());
     }
 }

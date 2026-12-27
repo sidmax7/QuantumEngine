@@ -241,6 +241,10 @@ pub struct Headset {
     product_id: u16,
     /// The catalogue entry for the dongle's model, if it is listed.
     model: Option<&'static models::Model>,
+    /// Whether this device speaks the 650's envelope protocol (0x88/0x86):
+    /// either listed in [`envelope::PRODUCT_IDS`], or its report descriptor
+    /// declares 0x88 without the 810's 0x68 link report.
+    envelope: bool,
     /// The serial number the dongle gave over USB, for a model with no report
     /// for it.
     usb_serial: String,
@@ -302,8 +306,11 @@ impl Headset {
 
     pub fn open(node: &HidrawNode) -> Result<Self> {
         let hid = Box::new(hidraw::Hidraw::open(&node.path)?);
+        let ids = hidraw::node_feature_ids(node);
+        let envelope = Self::selects_envelope(node.product_id, ids.as_ref());
         Ok(Self {
             model: models::lookup(node.vendor_id, node.product_id),
+            envelope,
             usb_serial: hidraw::usb_serial(node),
             ..Self::over(hid, node.product_id)
         })
@@ -316,6 +323,7 @@ impl Headset {
             simulated: false,
             product_id,
             model: None,
+            envelope: false,
             usb_serial: String::new(),
         }
     }
@@ -344,6 +352,7 @@ impl Headset {
         Self {
             simulated: true,
             model: models::lookup(VENDOR_ID, product),
+            envelope: true,
             usb_serial: "SIM0650-0000000".into(),
             ..Self::over(Box::new(sim), product)
         }
@@ -359,9 +368,19 @@ impl Headset {
         format!("{VENDOR_ID:04x}:{:04x}", self.product_id)
     }
 
+    /// Decides whether `product_id` uses [`envelope`] rather than the 810's
+    /// regular reports. Models stay on the 810's reports by default (so
+    /// variants like 910P/910X keep using 810 bytes); envelope is selected
+    /// only for verified [`envelope::PRODUCT_IDS`] or when the descriptor
+    /// itself declares `0x88` without the 810's `0x68` link report.
+    fn selects_envelope(product_id: u16, feature_ids: Option<&std::collections::BTreeSet<u8>>) -> bool {
+        envelope::PRODUCT_IDS.contains(&product_id)
+            || feature_ids.is_some_and(|ids| ids.contains(&envelope::REQUEST) && !ids.contains(&feature::CONNECTION))
+    }
+
     /// Whether this model speaks [`envelope`] rather than the 810's reports.
     fn is_envelope(&self) -> bool {
-        envelope::PRODUCT_IDS.contains(&self.product_id)
+        self.envelope
     }
 
     /// Whether the microphone can be muted from here, and the time before the
@@ -1462,6 +1481,25 @@ mod tests {
         }
         assert!(!Headset::supports(0x213B), "the 650X is another product");
         assert!(!Headset::supports(0x203E));
+    }
+
+    #[test]
+    fn envelope_selection_keeps_810_family_on_default_reports() {
+        let q650_ids = hidraw::feature_ids(include_bytes!("testdata/quantum650.rdesc"));
+        let q810_like: std::collections::BTreeSet<u8> = [feature::CONNECTION, feature::BATTERY].into_iter().collect();
+        let both: std::collections::BTreeSet<u8> = [feature::CONNECTION, envelope::REQUEST].into_iter().collect();
+
+        // Verified 650 always uses envelope.
+        assert!(Headset::selects_envelope(0x2125, None));
+        assert!(Headset::selects_envelope(0x2126, None));
+        // Unverified 650X uses envelope when its descriptor declares 0x88 without 0x68.
+        assert!(Headset::selects_envelope(0x213B, Some(&q650_ids)));
+        assert!(!Headset::selects_envelope(0x213B, None));
+        // Default stays on the 810's regular reports (e.g. 910P/910X, or if 0x68 is present).
+        assert!(!Headset::selects_envelope(0x209D, Some(&q810_like)));
+        assert!(!Headset::selects_envelope(0x20A2, Some(&q810_like)));
+        assert!(!Headset::selects_envelope(0x209D, Some(&both)));
+        assert!(!Headset::selects_envelope(0x2069, None));
     }
 
     /// Run with `cargo test -p jbl-quantum real_650 -- --ignored --nocapture`

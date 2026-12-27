@@ -535,12 +535,12 @@ impl<F: Fn()> Worker<F> {
             // An unverified model need not answer everything; keep what it does.
             // A wired one has no battery or noise control to ask about.
             let wireless = !h.is_wired();
-            // Never ask for a report the model is known not to have: a
-            // feature the catalogue marks absent is missing from the hardware,
-            // not a read that failed.
-            let noise_control = wireless && !h.lacks(Feature::NoiseControl);
+            // Never ask for a report the model is known not to have (or one
+            // the 650-style envelope protocol doesn't define).
+            let envelope = h.has_mic_mute();
+            let noise_control = wireless && !envelope && !h.lacks(Feature::NoiseControl);
             let has_sidetone = !h.lacks(Feature::Sidetone);
-            let lights = !h.lacks(Feature::Lights);
+            let lights = !envelope && !h.lacks(Feature::Lights);
             let battery = wireless.then(|| h.battery().ok()).flatten();
             let anc = noise_control.then(|| h.anc().ok()).flatten();
             let sidetone = has_sidetone.then(|| h.sidetone().ok()).flatten();
@@ -551,7 +551,7 @@ impl<F: Fn()> Worker<F> {
             let lights_on = lights.then(|| h.lights_on().ok()).flatten();
             // The paired host's name (0x5B) is a wireless link's; a wired
             // model's report descriptor doesn't declare it at all.
-            let device_name = wireless.then(|| h.device_name().ok()).flatten();
+            let device_name = (wireless && !envelope).then(|| h.device_name().ok()).flatten();
             let (serial, firmware) = (h.serial().ok(), h.firmware().ok());
             let silent: Vec<&str> = [
                 ("battery", wireless && battery.is_none()),
