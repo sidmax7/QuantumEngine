@@ -365,14 +365,17 @@ const QUANTUM_400: Features = Features {
     // them live, but only after the script rather than QuantumEngine had last
     // set them, points at something QuantumEngine did: 0.5.1 drops the colour
     // conversion and stops asking for reports the 400 doesn't declare.
+    // A Windows Wireshark capture of JBL QuantumENGINE on issue #4 showed the
+    // 400 expects Zone::Logo 0x4C/0x4D frames directly (no 0x4A read or 0x4B 0x00
+    // off step), followed by 0x4B 0x01 after the last frame to apply them live.
     lights: Support::from(
         Status::Untested,
-        "Up to 0.5.0, colours only showed after a replug, and mixed ones wrong (orange as red). 0.5.1 sends colours as picked and never asks for reports the 400 doesn't have; not tried since.",
+        "Up to 0.5.1, lighting read 0x4A and never sent 0x4B 0x01 after the frames. Updated from the Wireshark capture on issue #4; waiting to be tried.",
         "",
     ),
     lighting: Support::from(
         Status::Untested,
-        "Up to 0.5.0, colours only showed after a replug, and mixed ones wrong (orange as red). 0.5.1 sends colours as picked and never asks for reports the 400 doesn't have; not tried since.",
+        "Up to 0.5.1, lighting read 0x4A and never sent 0x4B 0x01 after the frames. Updated from the Wireshark capture on issue #4; waiting to be tried.",
         "",
     ),
     eq: Support::from(

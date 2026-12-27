@@ -845,15 +845,18 @@ impl Headset {
             validate_lighting(z.brightness, z.speed, &z.palette)?;
         }
         if self.is_wired() {
-            // A wired Quantum 400 (issue #4) is sent only what it needs, once:
-            // the lights on if they are off, then the frames. Switching its
-            // lights off and on around them, as the 810 is, left it dark or
-            // showing a frozen first colour until it was replugged, while the
-            // frames alone, as a plain script sends them, showed live.
-            if !self.lights_on()? {
-                self.set_lights_confirmed(true, CONFIRM_TIMEOUT)?;
+            // A wired Quantum 400 (issue #4, confirmed by a Windows Wireshark
+            // capture of JBL QuantumENGINE) only accepts Zone::Logo frames
+            // directly — no GET_REPORT 0x4A and no lights-off 0x4B 0x00 —
+            // followed by 0x4B 0x01 after the last frame to apply them live.
+            let logo: Vec<ZoneLighting> = zones.iter().filter(|z| z.zone == Zone::Logo).cloned().collect();
+            if logo.is_empty() {
+                return Ok(());
             }
-            return self.send_lighting_packets(zones);
+            self.send_lighting_packets(&logo)?;
+            self.set_lights(true)?;
+            std::thread::sleep(LIGHTING_PACKET_GAP);
+            return Ok(());
         }
         // The 810 takes the frames while its lights are off.
         self.set_lights_confirmed(false, CONFIRM_TIMEOUT)?;
@@ -1288,22 +1291,21 @@ mod tests {
             ..Headset::over(Box::new(Recorder { inner: sim::SimTransport::new(), writes: writes.clone() }), 0x20EE)
         };
         let reports = |w: &Mutex<Vec<(u8, u8)>>| w.lock().unwrap().iter().map(|(r, _)| *r).collect::<Vec<_>>();
-        h.set_lights_confirmed(true, CONFIRM_TIMEOUT).unwrap();
-        writes.lock().unwrap().clear();
-        h.set_lighting(Zone::Logo, 100, 50, &[Colour::new(255, 0, 0)], Effect::BREATHING).unwrap();
-        // Lights already on: just the animation and its frame, never switched.
-        assert_eq!(reports(&writes), [feature::LIGHT_CONFIG, feature::LIGHT_COLOUR], "{:?}", writes.lock().unwrap());
-        // Lights off: switched on once first, and not touched afterwards.
-        h.set_lights_confirmed(false, CONFIRM_TIMEOUT).unwrap();
-        writes.lock().unwrap().clear();
+        // Wired models (Quantum 400, issue #4 Wireshark capture) send the logo
+        // animation and frames directly without reading 0x4A or turning off,
+        // then finish with lights-on (0x4B 0x01) to apply them live.
         h.set_lighting(Zone::Logo, 100, 50, &[Colour::new(255, 0, 0)], Effect::BREATHING).unwrap();
         assert_eq!(
             reports(&writes),
-            [feature::LIGHTS, feature::LIGHT_CONFIG, feature::LIGHT_COLOUR],
+            [feature::LIGHT_CONFIG, feature::LIGHT_COLOUR, feature::LIGHTS],
             "{:?}",
             writes.lock().unwrap()
         );
-        assert_eq!(writes.lock().unwrap()[0], (feature::LIGHTS, 1));
+        assert_eq!(writes.lock().unwrap()[2], (feature::LIGHTS, 1));
+        // Ring-only requests are ignored on a wired logo-only model.
+        writes.lock().unwrap().clear();
+        h.set_lighting(Zone::Ring, 100, 50, &[Colour::new(255, 0, 0)], Effect::SOLID).unwrap();
+        assert!(writes.lock().unwrap().is_empty(), "{:?}", writes.lock().unwrap());
         // The lights switch on its own is written once too, and read back.
         writes.lock().unwrap().clear();
         assert!(!h.set_lights_confirmed(false, CONFIRM_TIMEOUT).unwrap());
