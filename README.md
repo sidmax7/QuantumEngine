@@ -58,7 +58,7 @@ Hardware volume isn't supported over the dongle, nor is the 810's auto-off timer
 | Quantum 950X Wireless | `0ecb:2141` | Wireless flagship | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ |
 | Quantum 950X Wireless for Xbox | `0ecb:213e` `0ecb:2140` | Wireless flagship | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ |
 | Quantum One | `0ecb:1f48` `0ecb:203a` `0ecb:20c2` | Wireless flagship | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ |
-| Quantum 350 Wireless | `0ecb:2047` `0ecb:206b` `0ecb:20b2` | Mid-range | 🟢 Link, battery, sidetone, mic, dial, serial and firmware answer; noise control, lights and host name aren't in its report descriptor. (issues #5, #8) | ➖ (its report descriptor doesn't list 0x45) | 🟢 (issues #5, #8) | ➖ (its report descriptor doesn't list 0x4A) | ➖ (it has no lights) | 🟢 (issues #5, #8) |
+| Quantum 350 Wireless | `0ecb:2047` `0ecb:206b` `0ecb:20b2` | Mid-range | 🟢 Link, battery, sidetone, mic, dial, serial and firmware answer; noise control, lights and host name aren't in its report descriptor. (issues #5, #8, #14) | ➖ (its report descriptor doesn't list 0x45) | 🟢 (issues #5, #8, #14) | ➖ (its report descriptor doesn't list 0x4A) | ➖ (it has no lights) | 🟢 (issues #5, #8, #14) |
 | Quantum 360 Wireless | `0ecb:2115` | Mid-range | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ |
 | Quantum 360P Console Wireless | `0ecb:20ab` | Mid-range | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ |
 | Quantum 360X Wireless for Xbox | `0ecb:20a5` `0ecb:2142` | Mid-range | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ |
@@ -70,7 +70,7 @@ Hardware volume isn't supported over the dongle, nor is the 810's auto-off timer
 | Quantum 650X Wireless for Xbox | `0ecb:213b` `0ecb:213d` | Mid-range | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ |
 | Quantum 50C | `0ecb:2112` | Wired | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ |
 | Quantum 300 | `0ecb:1f52` | Wired | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ |
-| Quantum 400 | `0ecb:1f4c` `0ecb:2039` `0ecb:20ee` | Wired | 🟢 Mic, dial, lights, serial and firmware answer; being wired, it has no battery or wireless link. (issue #4) | ➖ (JBL's app has none for it) | 🟢 (issue #4) | ⚪ Up to 0.5.1, lighting read 0x4A and never sent 0x4B 0x01 after the frames. Updated from the Wireshark capture on issue #4; waiting to be tried. | ⚪ Up to 0.5.1, lighting read 0x4A and never sent 0x4B 0x01 after the frames. Updated from the Wireshark capture on issue #4; waiting to be tried. | 🟢 Worked once QuantumEngine was chosen as the output by hand. Since 0.5.0 it attaches on its own, with no 810 tuning; not tried since. (issue #4) |
+| Quantum 400 | `0ecb:1f4c` `0ecb:2039` `0ecb:20ee` | Wired | 🟢 Mic, dial, lights, serial and firmware answer; being wired, it has no battery or wireless link. (issue #4) | ➖ (JBL's app has none for it) | 🟢 (issue #4) | 🟢 Fixed in 0.5.2; updates instantly. (issue #4) | 🟢 Fixed in 0.5.2; updates instantly. (issue #4) | 🟢 Worked once QuantumEngine was chosen as the output by hand. Since 0.5.0 it attaches on its own, with no 810 tuning; not tried since. (issue #4) |
 | Quantum TWS | `0ecb:208a` `0ecb:209b` | Earbuds | not a headset | — | — | — | — | — |
 | Quantum TWS Air | `0ecb:20be` | Earbuds | not a headset | — | — | — | — | — |
 | Quantum Stream | `0ecb:205f` | Microphone | not a headset | — | — | — | — | — |

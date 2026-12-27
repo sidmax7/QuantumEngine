@@ -361,23 +361,11 @@ const QUANTUM_400: Features = Features {
     ),
     noise_control: Support::from(Status::Absent, "", "JBL's app has none for it"),
     sidetone: Support::from(Status::Reported, "", "issue #4"),
-    // Colours only showed after a replug (issue #4). A plain script showing
-    // them live, but only after the script rather than QuantumEngine had last
-    // set them, points at something QuantumEngine did: 0.5.1 drops the colour
-    // conversion and stops asking for reports the 400 doesn't declare.
-    // A Windows Wireshark capture of JBL QuantumENGINE on issue #4 showed the
-    // 400 expects Zone::Logo 0x4C/0x4D frames directly (no 0x4A read or 0x4B 0x00
-    // off step), followed by 0x4B 0x01 after the last frame to apply them live.
-    lights: Support::from(
-        Status::Untested,
-        "Up to 0.5.1, lighting read 0x4A and never sent 0x4B 0x01 after the frames. Updated from the Wireshark capture on issue #4; waiting to be tried.",
-        "",
-    ),
-    lighting: Support::from(
-        Status::Untested,
-        "Up to 0.5.1, lighting read 0x4A and never sent 0x4B 0x01 after the frames. Updated from the Wireshark capture on issue #4; waiting to be tried.",
-        "",
-    ),
+    // Fixed in 0.5.2 using a Windows Wireshark capture of JBL QuantumENGINE
+    // on issue #4: send Zone::Logo 0x4C/0x4D frames directly (no 0x4A read or
+    // 0x4B 0x00 off step), followed by 0x4B 0x01 after the last frame.
+    lights: Support::from(Status::Reported, "Fixed in 0.5.2; updates instantly.", "issue #4"),
+    lighting: Support::from(Status::Reported, "Fixed in 0.5.2; updates instantly.", "issue #4"),
     eq: Support::from(
         Status::Reported,
         "Worked once QuantumEngine was chosen as the output by hand. Since 0.5.0 it attaches on its own, with no 810 tuning; not tried since.",
@@ -385,21 +373,21 @@ const QUANTUM_400: Features = Features {
     ),
 };
 
-/// From the Quantum 350 reports on issues #5 and #8 and the report in this
-/// pull request. Its report descriptor has no noise-control (0x45), lights
-/// (0x4A) or host-name (0x5B) reports, so those are absent on the model; the
-/// link, battery, sidetone, mic, dial, serial and firmware reads answer.
+/// From the Quantum 350 reports on issues #5, #8 and #14 and PR #10. Its
+/// report descriptor has no noise-control (0x45), lights (0x4A) or host-name
+/// (0x5B) reports, so those are absent on the model; the link, battery,
+/// sidetone, mic, dial, serial and firmware reads answer.
 const QUANTUM_350: Features = Features {
     reads: Support::from(
         Status::Reported,
         "Link, battery, sidetone, mic, dial, serial and firmware answer; noise control, lights and host name aren't in its report descriptor.",
-        "issues #5, #8",
+        "issues #5, #8, #14",
     ),
     noise_control: Support::from(Status::Absent, "", "its report descriptor doesn't list 0x45"),
-    sidetone: Support::from(Status::Reported, "", "issues #5, #8"),
+    sidetone: Support::from(Status::Reported, "", "issues #5, #8, #14"),
     lights: Support::from(Status::Absent, "", "its report descriptor doesn't list 0x4A"),
     lighting: Support::from(Status::Absent, "", "it has no lights"),
-    eq: Support::from(Status::Reported, "", "issues #5, #8"),
+    eq: Support::from(Status::Reported, "", "issues #5, #8, #14"),
 };
 
 /// Every model, flagships first.
