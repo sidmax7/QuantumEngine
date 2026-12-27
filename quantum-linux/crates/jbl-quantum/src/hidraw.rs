@@ -96,10 +96,16 @@ pub fn discover_vendor(vid: u16) -> io::Result<Vec<HidrawNode>> {
     scan(|node_vid, _| node_vid == vid)
 }
 
+/// Feature report IDs listed by `node`'s report descriptor, if readable from
+/// sysfs. Anyone can read the descriptor, so this needs no access to the device.
+pub(crate) fn node_feature_ids(node: &HidrawNode) -> Option<BTreeSet<u8>> {
+    sysfs(node, "report_descriptor").map(|d| feature_ids(&d))
+}
+
 /// Whether `node`'s report descriptor lists feature report `id`. Anyone can
 /// read the descriptor from sysfs, so this needs no access to the device.
 pub(crate) fn declares_feature(node: &HidrawNode, id: u8) -> bool {
-    sysfs(node, "report_descriptor").is_some_and(|d| feature_ids(&d).contains(&id))
+    node_feature_ids(node).is_some_and(|ids| ids.contains(&id))
 }
 
 /// The serial number the device gave over USB, or empty.

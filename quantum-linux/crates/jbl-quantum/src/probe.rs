@@ -9,9 +9,10 @@
 //! meant to be pasted into an issue, so a model's support can be built up from
 //! real reports.
 
-use crate::hidraw::{Hidraw, HidrawNode, Transport};
+use crate::hidraw::{self, Hidraw, HidrawNode, Transport};
 use crate::protocol::feature;
-use crate::{Anc, Headset, Sidetone};
+use crate::{envelope, Anc, Headset, Sidetone};
+use std::collections::BTreeSet;
 use std::fmt;
 
 /// One read, and what came back.
@@ -51,6 +52,9 @@ pub struct ProbeReport {
     pub path: String,
     /// Why the node could not be opened, if it could not.
     pub open_error: Option<String>,
+    /// Feature report IDs declared by the device's HID report descriptor, if
+    /// readable from sysfs.
+    pub feature_ids: Option<BTreeSet<u8>>,
     pub readings: Vec<Reading>,
 }
 
@@ -83,6 +87,23 @@ impl fmt::Display for ProbeReport {
             f,
             "Verified: no (this library is only verified on the JBL Quantum 810 and 650 Wireless)"
         )?;
+        if let Some(ids) = &self.feature_ids {
+            if ids.is_empty() {
+                writeln!(f, "Features: none declared in report descriptor")?;
+            } else {
+                let list = ids.iter().map(|id| format!("0x{id:02X}")).collect::<Vec<_>>().join(", ");
+                writeln!(f, "Features: {list}")?;
+            }
+            if ids.contains(&envelope::REQUEST) {
+                writeln!(
+                    f,
+                    "Protocol: declares 0x{:02X}, likely the envelope protocol (0x{:02X}/0x{:02X}, like the Quantum 650); not queried here because envelope reads send SET_REPORT",
+                    envelope::REQUEST,
+                    envelope::REQUEST,
+                    envelope::REPLY
+                )?;
+            }
+        }
         if let Some(e) = &self.open_error {
             return writeln!(f, "Could not open the device: {e}");
         }
@@ -165,6 +186,7 @@ impl Headset {
             name: node.name.clone(),
             path: node.path.display().to_string(),
             open_error: None,
+            feature_ids: hidraw::node_feature_ids(node),
             readings: Vec::new(),
         };
         match Hidraw::open(&node.path) {
@@ -253,6 +275,7 @@ mod tests {
             name: "Test".into(),
             path: "/dev/hidraw9".into(),
             open_error: None,
+            feature_ids: Some([envelope::REQUEST].into_iter().collect()),
             readings: vec![
                 Reading {
                     name: "battery",
@@ -265,6 +288,8 @@ mod tests {
         let text = report.to_string();
         assert!(text.contains("0ecb:203e"));
         assert!(text.contains("Model:    JBL Quantum 800 (wireless flagship, headset)"), "{text}");
+        assert!(text.contains("Features: 0x88"), "{text}");
+        assert!(text.contains("likely the envelope protocol"), "{text}");
         assert!(text.contains("Verified: no"));
         assert!(text.contains("nothing was written"));
         assert!(text.contains("1 of 2 reads answered, 1 plausible"));
