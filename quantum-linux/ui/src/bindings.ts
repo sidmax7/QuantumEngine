@@ -20,7 +20,7 @@ export const commands = {
 	/**  The lighting last applied from this window. */
 	lighting: () => __TAURI_INVOKE<LightingDto>("lighting"),
 	/**
-	 *  Sends both zones to the headset (which switches the lights on) and
+	 *  Sends the headset's lighting zones (which switches the lights on) and
 	 *  remembers them.
 	 */
 	applyLighting: (lighting: LightingDto) => typedError<null, string>(__TAURI_INVOKE("apply_lighting", { lighting })),

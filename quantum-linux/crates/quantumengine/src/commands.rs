@@ -102,14 +102,23 @@ pub fn lighting() -> LightingDto {
     lighting::load()
 }
 
-/// Sends both zones to the headset (which switches the lights on) and
+/// Sends the headset's lighting zones (which switches the lights on) and
 /// remembers them.
 #[tauri::command]
 #[specta::specta]
 pub async fn apply_lighting(link: Shared<'_>, lighting: LightingDto) -> Result<()> {
     let lighting = lighting::validate(lighting)?;
+    let current = link.state();
+    // Only send "notch" when the active model actually has one; this also
+    // keeps a newer window compatible with an older quantumengined.
+    let has_notch = current
+        .model
+        .as_ref()
+        .or(current.unverified.model.as_ref())
+        .is_some_and(|m| m.zones.iter().any(|z| z == "notch"));
     let zones = [("logo", &lighting.logo), ("ring", &lighting.ring), ("notch", &lighting.notch)]
         .into_iter()
+        .filter(|(name, _)| *name != "notch" || has_notch)
         .map(|(name, z)| {
             Ok(ZoneLightingArg {
                 zone: name.into(),
