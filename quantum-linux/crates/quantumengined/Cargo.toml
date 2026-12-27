@@ -1,6 +1,6 @@
 [package]
 name = "quantumengined"
-description = "Background service for JBL Quantum 810 Wireless headsets: owns the headset, EQ, updates and tray icon"
+description = "Background service for JBL Quantum 810 and 650 Wireless headsets: owns the headset, EQ, updates and tray icon"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

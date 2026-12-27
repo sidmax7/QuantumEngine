@@ -22,9 +22,14 @@ const EMPTY_STATE: StateDto = {
     link: "no_dongle",
     linkDetail: "",
     battery: 0,
+    charging: false,
     anc: "",
     sidetone: "",
     micActive: false,
+    canMuteMic: false,
+    micMuted: false,
+    autoOff: 0,
+    autoOffChoices: [],
     dial: 8,
     lightsOn: false,
     deviceName: "",
@@ -35,6 +40,7 @@ const EMPTY_STATE: StateDto = {
   },
   eq: { enabled: false, profile: "", profiles: [], correction: "", status: "", custom: [], previewing: false },
   surround: { enabled: false, status: "" },
+  chatMix: { available: false, enabled: false, status: "" },
   volume: { available: false, percent: 0 },
   update: { serviceVersion: "", available: "", canInstall: false, status: "", busy: false, checks: true },
   unverified: { id: "", name: "", access: "", inUse: false, allowed: [], model: null },
@@ -107,6 +113,15 @@ export const useApp = defineStore("app", () => {
   const tuned = computed(() => (state.value.model ?? state.value.unverified.model)?.eqTuning ?? true);
   /** A USB-wired model, such as the Quantum 400: no battery or noise control. */
   const wired = computed(() => (state.value.model ?? state.value.unverified.model)?.family === "Wired");
+  /** Whether the catalogue marks a feature absent from the model's hardware. */
+  function lacks(feature: string): boolean {
+    const model = state.value.model ?? state.value.unverified.model;
+    return model?.features.some((f) => f.id === feature && f.status === "absent") ?? false;
+  }
+  /** Some wireless models have no noise control (Quantum 350). */
+  const hasNoiseControl = computed(() => !wired.value && !lacks("anc"));
+  /** Some models have no lights at all: neither on/off nor effects. */
+  const hasLights = computed(() => !lacks("lights") && !lacks("lighting"));
   /** Headset controls take one change at a time. */
   const locked = computed(() => !ready.value || pending.value !== null || headset.value.busy);
   const lightingDirty = computed(() => {
@@ -224,6 +239,8 @@ export const useApp = defineStore("app", () => {
 
   const setAnc = (mode: string) => run(`anc:${mode}`, () => api.setAnc(mode));
   const setSidetone = (level: string) => run(`sidetone:${level}`, () => api.setSidetone(level));
+  const setMicMuted = (muted: boolean) => run(`mic:${muted}`, () => api.setMicMuted(muted));
+  const setAutoOff = (minutes: number) => run(`autooff:${minutes}`, () => api.setAutoOff(minutes));
   const setLights = (on: boolean) => run(`lights:${on}`, () => api.setLights(on));
   const setEqEnabled = (on: boolean) => run(`eq:${on}`, () => api.setEqEnabled(on));
   const setEqProfile = (name: string) => run(`eqprofile:${name}`, () => api.setEqProfile(name));
@@ -237,6 +254,7 @@ export const useApp = defineStore("app", () => {
   const setUnverified = (inUse: boolean, allowed: string[]) => run("unverified:set", () => api.setUnverified(inUse, allowed));
   const grantAccess = () => run("unverified:grant", () => api.grantUnverifiedAccess());
   const setSurround = (on: boolean) => run(`surround:${on}`, () => api.setSurround(on));
+  const setChatMix = (on: boolean) => run(`chatmix:${on}`, () => api.setChatMix(on));
   /** The volume follows the slider live, so it neither takes the one-command lock nor shows a spinner. */
   async function setVolume(percent: number) {
     try {
@@ -276,6 +294,8 @@ export const useApp = defineStore("app", () => {
     serviceUp,
     ready,
     wired,
+    hasNoiseControl,
+    hasLights,
     tuned,
     locked,
     lightingDirty,
@@ -294,11 +314,14 @@ export const useApp = defineStore("app", () => {
     importProfile,
     setAnc,
     setSidetone,
+    setMicMuted,
+    setAutoOff,
     setLights,
     setEqEnabled,
     setEqProfile,
     setEqCorrection,
     setSurround,
+    setChatMix,
     setVolume,
     probeText,
     probeUnverified,

@@ -2,7 +2,7 @@
 Type=Application
 Name=QuantumEngine
 GenericName=Headset Control
-Comment=Noise cancelling, sidetone and lighting for the JBL Quantum 810 Wireless
+Comment=Noise cancelling, sidetone and lighting for JBL Quantum 810 and 650 Wireless headsets
 Exec=quantumengine
 Icon=quantumengine
 Terminal=false

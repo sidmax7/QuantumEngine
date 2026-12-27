@@ -87,7 +87,7 @@ async function copyReport() {
 
     <template v-else>
       <p class="lead">
-        QuantumEngine is verified on the JBL Quantum 810 Wireless only. This model might work, partly work or not work
+        QuantumEngine is verified on the JBL Quantum 810 and 650 Wireless only. This model might work, partly work or not work
         at all, and nothing is sent to it until you choose.
         <template v-if="!model">It isn't in QuantumEngine's list of models either.</template>
       </p>

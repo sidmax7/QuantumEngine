@@ -1,9 +1,9 @@
 //! Every Harman headset, microphone and earbud this crate can recognise, and
 //! what is known about each one working with it.
 //!
-//! Only the Quantum 810 Wireless is verified. The rest are listed so they can
-//! be named correctly and so what users report about them is tracked in one
-//! place: the app shows it next to each control, and the README's hardware
+//! Only the Quantum 810 and 650 Wireless are verified. The rest are listed so
+//! they can be named correctly and so what users report about them is tracked in
+//! one place: the app shows it next to each control, and the README's hardware
 //! table is generated from it (see [`markdown_table`]). A family or a list of
 //! lighting zones describes the hardware; it never makes a feature work. Only
 //! a report changes a feature's [`Status`].
@@ -263,9 +263,12 @@ impl Model {
         self.family.kind()
     }
 
-    /// Whether every feature has been tested by the project.
+    /// Whether every feature the model has was tested on real hardware.
     pub fn verified(&self) -> bool {
-        self.features.is_some_and(|f| Feature::ALL.iter().all(|&x| f.get(x).status == Status::Verified))
+        self.features.is_some_and(|f| {
+            f.reads.status == Status::Verified
+                && Feature::ALL.iter().all(|&x| matches!(f.get(x).status, Status::Verified | Status::Absent))
+        })
     }
 
     /// Whether the EQ has this headset's own correction to put under a sound
@@ -310,6 +313,20 @@ const QUANTUM_810: Features = Features {
     sidetone: Support::verified(""),
     lights: Support::verified(""),
     lighting: Support::verified("Effects, speed and colours as in JBL's own app."),
+    eq: Support::verified(""),
+};
+
+/// Tested on a Quantum 650 Wireless through its dongle. It speaks a protocol
+/// of its own (see [`crate::envelope`]). Asked for noise control or ambient
+/// sound (settings 0x18 and 0x19) it answers that it has neither.
+const QUANTUM_650: Features = Features {
+    reads: Support::verified(
+        "Also charging, microphone mute and automatic power-off. Tested through the dongle; not yet on the USB-C cable.",
+    ),
+    noise_control: Support::from(Status::Absent, "", "the headset says it has none"),
+    sidetone: Support::verified(""),
+    lights: Support::from(Status::Absent, "", "it has no lights"),
+    lighting: Support::from(Status::Absent, "", "it has no lights"),
     eq: Support::verified(""),
 };
 
@@ -365,6 +382,23 @@ const QUANTUM_400: Features = Features {
     ),
 };
 
+/// From the Quantum 350 reports on issues #5 and #8 and the report in this
+/// pull request. Its report descriptor has no noise-control (0x45), lights
+/// (0x4A) or host-name (0x5B) reports, so those are absent on the model; the
+/// link, battery, sidetone, mic, dial, serial and firmware reads answer.
+const QUANTUM_350: Features = Features {
+    reads: Support::from(
+        Status::Reported,
+        "Link, battery, sidetone, mic, dial, serial and firmware answer; noise control, lights and host name aren't in its report descriptor.",
+        "issues #5, #8",
+    ),
+    noise_control: Support::from(Status::Absent, "", "its report descriptor doesn't list 0x45"),
+    sidetone: Support::from(Status::Reported, "", "issues #5, #8"),
+    lights: Support::from(Status::Absent, "", "its report descriptor doesn't list 0x4A"),
+    lighting: Support::from(Status::Absent, "", "it has no lights"),
+    eq: Support::from(Status::Reported, "", "issues #5, #8"),
+};
+
 /// Every model, flagships first.
 pub static MODELS: &[Model] = &[
     Model { name: "Quantum 810 Wireless", family: Flagship, ids: &[0x2069], zones: LOGO_RING, features: Some(QUANTUM_810) },
@@ -389,7 +423,7 @@ pub static MODELS: &[Model] = &[
     Model { name: "Quantum 950X Wireless", family: Flagship, ids: &[0x2141], zones: NONE, features: HEADSET },
     Model { name: "Quantum 950X Wireless for Xbox", family: Flagship, ids: &[0x213E, 0x2140], zones: NONE, features: HEADSET },
     Model { name: "Quantum One", family: Flagship, ids: &[0x1F48, 0x203A, 0x20C2], zones: LOGO_RING_NOTCH, features: HEADSET },
-    Model { name: "Quantum 350 Wireless", family: MidRange, ids: &[0x2047, 0x206B, 0x20B2], zones: NONE, features: HEADSET },
+    Model { name: "Quantum 350 Wireless", family: MidRange, ids: &[0x2047, 0x206B, 0x20B2], zones: NONE, features: Some(QUANTUM_350) },
     Model { name: "Quantum 360 Wireless", family: MidRange, ids: &[0x2115], zones: NONE, features: HEADSET },
     Model { name: "Quantum 360P Console Wireless", family: MidRange, ids: &[0x20AB], zones: NONE, features: HEADSET },
     Model { name: "Quantum 360X Wireless for Xbox", family: MidRange, ids: &[0x20A5, 0x2142], zones: NONE, features: HEADSET },
@@ -397,7 +431,7 @@ pub static MODELS: &[Model] = &[
     Model { name: "Quantum 520X Wireless for Xbox", family: MidRange, ids: &[0x21A7, 0x21A9], zones: NONE, features: HEADSET },
     Model { name: "Quantum 600", family: MidRange, ids: &[0x1F46, 0x203C], zones: LOGO, features: HEADSET },
     Model { name: "Quantum 610 Wireless", family: MidRange, ids: &[0x205C], zones: LOGO, features: HEADSET },
-    Model { name: "Quantum 650 Wireless", family: MidRange, ids: &[0x2125, 0x2126], zones: NONE, features: HEADSET },
+    Model { name: "Quantum 650 Wireless", family: MidRange, ids: &[0x2125, 0x2126], zones: NONE, features: Some(QUANTUM_650) },
     Model { name: "Quantum 650X Wireless for Xbox", family: MidRange, ids: &[0x213B, 0x213D], zones: NONE, features: HEADSET },
     Model { name: "Quantum 50C", family: Wired, ids: &[0x2112], zones: NONE, features: HEADSET },
     Model { name: "Quantum 300", family: Wired, ids: &[0x1F52], zones: NONE, features: HEADSET },
@@ -479,11 +513,11 @@ mod tests {
     }
 
     #[test]
-    fn only_the_810_is_verified() {
+    fn only_the_810_and_650_are_verified() {
         let verified: Vec<_> = MODELS.iter().filter(|m| m.verified()).map(|m| m.name).collect();
-        assert_eq!(verified, ["Quantum 810 Wireless"]);
+        assert_eq!(verified, ["Quantum 810 Wireless", "Quantum 650 Wireless"]);
         // And no other model has a single verified feature.
-        for m in MODELS.iter().filter(|m| m.name != "Quantum 810 Wireless") {
+        for m in MODELS.iter().filter(|m| !verified.contains(&m.name)) {
             if let Some(f) = m.features {
                 for x in Feature::ALL {
                     assert_ne!(f.get(x).status, Status::Verified, "{} {}", m.name, x.as_str());
@@ -499,6 +533,22 @@ mod tests {
         // JBL's files give the 400 and 800 no stereo correction at all.
         assert!(!lookup(VENDOR, 0x20EE).unwrap().has_eq_tuning());
         assert!(!lookup(VENDOR, 0x203E).unwrap().has_eq_tuning());
+    }
+
+    #[test]
+    fn the_350_is_reported_without_noise_control_or_lights() {
+        let m = lookup(VENDOR, 0x206B).expect("the 350 is listed");
+        let f = m.features.expect("a headset has features");
+        assert_eq!(m.name, "Quantum 350 Wireless");
+        assert_eq!(lookup(VENDOR, 0x2047), Some(m));
+        assert_eq!(lookup(VENDOR, 0x20B2), Some(m));
+        assert_eq!(f.reads.status, Status::Reported);
+        assert_eq!(f.noise_control.status, Status::Absent);
+        assert_eq!(f.sidetone.status, Status::Reported);
+        assert_eq!(f.lights.status, Status::Absent);
+        assert_eq!(f.lighting.status, Status::Absent);
+        assert_eq!(f.eq.status, Status::Reported);
+        assert!(!m.verified());
     }
 
     #[test]
@@ -526,9 +576,12 @@ mod tests {
     }
 
     #[test]
-    fn the_verified_product_is_the_one_this_crate_opens() {
-        let m = lookup(crate::VENDOR_ID, crate::PRODUCT_ID).unwrap();
-        assert!(m.verified());
+    fn the_verified_products_are_the_ones_this_crate_opens() {
+        for m in MODELS {
+            for &id in m.ids {
+                assert_eq!(m.verified(), crate::Headset::supports(id), "{id:04x}");
+            }
+        }
         assert_eq!(lookup_id("0ecb:203e").unwrap().name, "Quantum 800");
         assert_eq!(lookup_id("0ecb:1f47").unwrap().name, "Quantum 800");
         assert!(lookup(0x1234, 0x2069).is_none());

@@ -1,4 +1,5 @@
-//! Control a JBL Quantum 810 Wireless headset over its vendor HID interface.
+//! Control a JBL Quantum 810 Wireless or Quantum 650 Wireless headset over its
+//! vendor HID interface.
 //!
 //! ```no_run
 //! # fn main() -> Result<(), jbl_quantum::Error> {
@@ -13,8 +14,10 @@
 //! ```
 //!
 //! Tested against a Quantum 810 Wireless (`0ecb:2069`) on firmware 0.7.2 /
-//! 0.8.2. Other Quantum models are not verified: they may or may not share
-//! this protocol, and guessing is how headsets get bricked. To find out safely,
+//! 0.8.2 and a Quantum 650 Wireless (`0ecb:2125`) on firmware 25.30.12. The
+//! two speak different protocols (see [`protocol`] and [`envelope`]); this
+//! type hides which. Other Quantum models are not verified: they may or may
+//! not share either, and guessing is how headsets get bricked. To find out safely,
 //! [`Headset::discover_unverified`] lists them and [`Headset::probe_node`]
 //! makes read-only requests and reports what answered.
 //!
@@ -37,6 +40,9 @@
 //! | ANC to its current value | unchanged | **none** |
 //! | sidetone | correct at once | never — sidetone has no event |
 //! | lights | correct at once | ~50 ms later, on **every** write, even a no-op |
+//!
+//! That is the 810. The 650 has no ANC or lights, and announces every write
+//! with an event some 45 ms later.
 //!
 //! On↔TalkThru passes through Off because TalkThru is a separate audio path
 //! (speakers off, ambient sound passed through), not a third ANC level: the
@@ -70,11 +76,14 @@
 
 mod hidraw;
 pub mod access;
+pub mod envelope;
 pub mod models;
 pub mod probe;
 pub mod protocol;
 mod sim;
+mod sim_envelope;
 
+pub use envelope::AUTO_OFF_CHOICES;
 pub use hidraw::HidrawNode;
 pub use probe::{ProbeReport, Reading};
 pub use protocol::{Anc, Colour, Effect, Sidetone, Zone, MAX_SLOTS, PRODUCT_ID, VENDOR_ID};
@@ -95,6 +104,10 @@ pub const CONFIRM_TIMEOUT: Duration = Duration::from_secs(2);
 /// latency measured 45–75 ms. A resend this long after a write is already
 /// clear of the window in which the device ignores lights writes.
 const LIGHTS_RESEND_AFTER: Duration = Duration::from_millis(250);
+
+/// How long to wait for a Quantum 650's answer before asking once more. It
+/// answers in about 30 ms.
+const ANSWER_TIMEOUT: Duration = Duration::from_millis(400);
 
 /// Pause after the lights-off event before writing the lighting
 /// configuration, to clear the window in which the device ignores writes.
@@ -152,7 +165,7 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NotFound => write!(f, "no JBL Quantum 810 dongle found"),
+            Self::NotFound => write!(f, "no supported JBL Quantum headset found"),
             Self::Access(e) => write!(
                 f,
                 "cannot access the dongle: {e}\n\
@@ -225,21 +238,41 @@ pub struct Headset {
     /// something else. Handed out by `next_event*` before new ones.
     pending: Mutex<VecDeque<Event>>,
     simulated: bool,
-    /// A USB-wired model (see [`models::Family::Wired`]): no wireless link,
-    /// battery or noise control, and on whenever it is plugged in.
-    wired: bool,
+    product_id: u16,
+    /// The catalogue entry for the dongle's model, if it is listed.
+    model: Option<&'static models::Model>,
+    /// The serial number the dongle gave over USB, for a model with no report
+    /// for it.
+    usb_serial: String,
 }
 
 /// The environment variable that switches [`Headset::open_first`] to a
 /// simulated headset instead of discovering real hardware. Any value works,
 /// except `off`, which simulates the dongle being plugged in but the headset
-/// itself being switched off — see [`Headset::open_simulated_disconnected`].
+/// itself being switched off — see [`Headset::open_simulated_disconnected`] —
+/// and `650`, which simulates a Quantum 650 instead of an 810.
 pub const SIMULATE_ENV: &str = "QUANTUMENGINE_SIMULATE";
 
 impl Headset {
-    /// List every matching dongle.
+    /// Whether this crate controls `product` (from [`VENDOR_ID`]) without the
+    /// user having to opt in: a Quantum 810 or 650.
+    pub fn supports(product: u16) -> bool {
+        product == PRODUCT_ID || envelope::PRODUCT_IDS.contains(&product)
+    }
+
+    /// List every dongle, or headset on a cable, that can be controlled.
     pub fn discover() -> Result<Vec<HidrawNode>> {
-        Ok(hidraw::discover(VENDOR_ID, PRODUCT_ID)?)
+        let mut found = hidraw::discover(VENDOR_ID, PRODUCT_ID)?;
+        for product in envelope::PRODUCT_IDS {
+            // The 650's dongle drops its control interface while the headset
+            // is on the cable, so what counts is the interface, not the ID.
+            found.extend(
+                hidraw::discover(VENDOR_ID, product)?
+                    .into_iter()
+                    .filter(|node| hidraw::declares_feature(node, envelope::REQUEST)),
+            );
+        }
+        Ok(found)
     }
 
     /// Dongles from the same vendor that this crate has not been verified
@@ -248,7 +281,7 @@ impl Headset {
     pub fn discover_unverified() -> Result<Vec<HidrawNode>> {
         Ok(hidraw::discover_vendor(VENDOR_ID)?
             .into_iter()
-            .filter(|n| n.product_id != PRODUCT_ID)
+            .filter(|n| !Self::supports(n.product_id))
             .collect())
     }
 
@@ -257,10 +290,10 @@ impl Headset {
     /// without the real hardware plugged in.
     pub fn open_first() -> Result<Self> {
         if let Ok(mode) = std::env::var(SIMULATE_ENV) {
-            return Ok(if mode.eq_ignore_ascii_case("off") {
-                Self::open_simulated_disconnected()
-            } else {
-                Self::open_simulated()
+            return Ok(match mode.to_ascii_lowercase().as_str() {
+                "off" => Self::open_simulated_disconnected(),
+                "650" => Self::open_simulated_650(),
+                _ => Self::open_simulated(),
             });
         }
         let node = Self::discover()?.into_iter().next().ok_or(Error::NotFound)?;
@@ -268,34 +301,51 @@ impl Headset {
     }
 
     pub fn open(node: &HidrawNode) -> Result<Self> {
+        let hid = Box::new(hidraw::Hidraw::open(&node.path)?);
         Ok(Self {
-            hid: Box::new(hidraw::Hidraw::open(&node.path)?),
+            model: models::lookup(node.vendor_id, node.product_id),
+            usb_serial: hidraw::usb_serial(node),
+            ..Self::over(hid, node.product_id)
+        })
+    }
+
+    fn over(hid: Box<dyn Transport>, product_id: u16) -> Self {
+        Self {
+            hid,
             pending: Mutex::new(VecDeque::new()),
             simulated: false,
-            wired: models::lookup(node.vendor_id, node.product_id).is_some_and(|m| m.family == models::Family::Wired),
-        })
+            product_id,
+            model: None,
+            usb_serial: String::new(),
+        }
     }
 
     /// A simulated headset that behaves as though connected, for tests and
     /// development without hardware. See the `sim` module docs for how
     /// closely it matches the real device.
     pub fn open_simulated() -> Self {
-        Self {
-            hid: Box::new(sim::SimTransport::new()),
-            pending: Mutex::new(VecDeque::new()),
-            simulated: true,
-            wired: false,
-        }
+        Self { simulated: true, ..Self::over(Box::new(sim::SimTransport::new()), PRODUCT_ID) }
     }
 
     /// Like [`Headset::open_simulated`], but the simulated headset reads as
     /// switched off — for testing the "dongle present, headset off" path.
     pub fn open_simulated_disconnected() -> Self {
+        Self { simulated: true, ..Self::over(Box::new(sim::SimTransport::new_disconnected()), PRODUCT_ID) }
+    }
+
+    /// A simulated Quantum 650 Wireless, which has no ANC or lights but can
+    /// mute its microphone and switch itself off.
+    pub fn open_simulated_650() -> Self {
+        Self::simulated_650(sim_envelope::EnvelopeSim::new(true))
+    }
+
+    fn simulated_650(sim: impl Transport + 'static) -> Self {
+        let product = 0x2125;
         Self {
-            hid: Box::new(sim::SimTransport::new_disconnected()),
-            pending: Mutex::new(VecDeque::new()),
             simulated: true,
-            wired: false,
+            model: models::lookup(VENDOR_ID, product),
+            usb_serial: "SIM0650-0000000".into(),
+            ..Self::over(Box::new(sim), product)
         }
     }
 
@@ -304,10 +354,53 @@ impl Headset {
         self.simulated
     }
 
+    /// `vendor:product`, e.g. `0ecb:2069`.
+    pub fn id(&self) -> String {
+        format!("{VENDOR_ID:04x}:{:04x}", self.product_id)
+    }
+
+    /// Whether this model speaks [`envelope`] rather than the 810's reports.
+    fn is_envelope(&self) -> bool {
+        envelope::PRODUCT_IDS.contains(&self.product_id)
+    }
+
+    /// Whether the microphone can be muted from here, and the time before the
+    /// headset switches itself off be set. The 810 has neither.
+    pub fn has_mic_mute(&self) -> bool {
+        self.is_envelope()
+    }
+
+    /// Whether game and chat share one sound output, so that the dial only
+    /// reports where it is and mixing the two is up to the PC. An 810 has an
+    /// output for each and mixes them itself.
+    pub fn single_output(&self) -> bool {
+        self.is_envelope()
+    }
+
+    /// The waits before switching off the headset offers, in minutes (0 is
+    /// never), or nothing when it has no such setting.
+    pub fn auto_off_choices(&self) -> &'static [u16] {
+        if self.is_envelope() { &AUTO_OFF_CHOICES } else { &[] }
+    }
+
+    /// The catalogue entry for this dongle's model, if it is listed.
+    pub fn model(&self) -> Option<&'static models::Model> {
+        self.model
+    }
+
     /// Whether this is a USB-wired model, which has no wireless link,
     /// battery or noise control to read.
     pub fn is_wired(&self) -> bool {
-        self.wired
+        self.model.is_some_and(|m| m.family == models::Family::Wired)
+    }
+
+    /// Whether the catalogue says this model lacks `feature` outright (see
+    /// [`models::Status::Absent`]), so nothing should ask the device for it.
+    /// An unlisted or simulated model is not known to lack anything.
+    pub fn lacks(&self, feature: models::Feature) -> bool {
+        self.model
+            .and_then(|m| m.features)
+            .is_some_and(|f| f.get(feature).status == models::Status::Absent)
     }
 
     /// Raw `GET_REPORT(Feature)`, for diagnostics and for reports this crate
@@ -331,6 +424,77 @@ impl Headset {
         })
     }
 
+    /// Asks a Quantum 650 for one of its settings. Announcements that arrive
+    /// meanwhile are kept for `next_event*`.
+    fn ask(&self, key: u16) -> Result<Vec<u8>> {
+        for _ in 0..2 {
+            self.hid.set_feature(&envelope::get(key))?;
+            let deadline = Instant::now() + ANSWER_TIMEOUT;
+            while let Some(left) = deadline.checked_duration_since(Instant::now()) {
+                let Some(report) = self.hid.read_report_timeout(left)? else { break };
+                match envelope::parse(&report) {
+                    Some(m) if m.command == envelope::GET && m.key == key => {
+                        if m.refused || m.value.is_empty() {
+                            return Err(Error::Protocol(format!("the headset refused to give setting 0x{key:04X}")));
+                        }
+                        return Ok(m.value);
+                    }
+                    Some(m) if m.command == envelope::GET && m.denies(key) => {
+                        return Err(Error::Protocol(format!("the headset has no setting 0x{key:04X}")));
+                    }
+                    Some(m) if m.command == envelope::NOTIFY => {
+                        self.pending.lock().unwrap().extend(envelope::event(&m));
+                    }
+                    // An acknowledgement, or an answer to another program.
+                    _ => {}
+                }
+            }
+        }
+        Err(Error::Timeout(format!("the headset did not answer for setting 0x{key:04X}")))
+    }
+
+    fn ask_byte(&self, key: u16) -> Result<u8> {
+        Ok(self.ask(key)?[0])
+    }
+
+    /// Changes one of a Quantum 650's settings and waits until it announces
+    /// `done`, or, failing that, until `check` reads the setting as changed.
+    fn change(
+        &self,
+        what: &str,
+        key: u16,
+        value: &[u8],
+        done: Event,
+        check: impl Fn() -> Result<bool>,
+        timeout: Duration,
+    ) -> Result<()> {
+        self.require_connected()?;
+        self.hid.set_feature(&envelope::set(key, value))?;
+        if self.wait_for(|e| *e == done, timeout)? || check()? {
+            // What was announced about this setting before is out of date.
+            let kind = std::mem::discriminant(&done);
+            self.pending.lock().unwrap().retain(|e| std::mem::discriminant(e) != kind);
+            return Ok(());
+        }
+        Err(Error::Timeout(format!("the headset did not change its {what}")))
+    }
+
+    /// Fails for a model without `what`, instead of asking it for a report it
+    /// doesn't have.
+    fn has_reports(&self, what: &str) -> Result<()> {
+        if self.is_envelope() {
+            return Err(Error::Invalid(format!("this headset has no {what}")));
+        }
+        Ok(())
+    }
+
+    fn has_envelope(&self, what: &str) -> Result<()> {
+        if !self.is_envelope() {
+            return Err(Error::Invalid(format!("this headset has no {what}")));
+        }
+        Ok(())
+    }
+
     fn require_connected(&self) -> Result<()> {
         if self.connected()? {
             Ok(())
@@ -342,8 +506,22 @@ impl Headset {
     /// Battery level as a percentage.
     ///
     /// Each call makes the device emit an [`Event::Battery`].
+    ///
+    /// Not on the 650, which only answers; see [`Headset::charging`] too.
     pub fn battery(&self) -> Result<u8> {
+        if self.is_envelope() {
+            let raw = self.ask_byte(envelope::key::BATTERY)?;
+            return envelope::battery(raw).ok_or_else(|| Error::Protocol(format!("battery value 0x{raw:02X}")));
+        }
         self.read_u8(feature::BATTERY)
+    }
+
+    /// Whether the battery is charging, or `None` for a model that doesn't say.
+    pub fn charging(&self) -> Result<Option<bool>> {
+        if !self.is_envelope() {
+            return Ok(None);
+        }
+        Ok(Some(envelope::is_on(self.ask_byte(envelope::key::BATTERY)?)))
     }
 
     /// Whether the headset itself is switched on and linked to the dongle.
@@ -351,8 +529,11 @@ impl Headset {
     /// dongle's. A wired model has no link to report (JBL's app reads none
     /// for the Quantum 400) and is on whenever it is plugged in.
     pub fn connected(&self) -> Result<bool> {
-        if self.wired {
+        if self.is_wired() {
             return Ok(true);
+        }
+        if self.is_envelope() {
+            return Ok(envelope::is_on(self.ask_byte(envelope::key::LINK)?));
         }
         Ok(self.read_u8(feature::CONNECTION)? != 0)
     }
@@ -360,6 +541,7 @@ impl Headset {
     /// Current ANC mode. Mid-way through an On ↔ TalkThru change this reads
     /// Off for a few hundred milliseconds; see the crate docs.
     pub fn anc(&self) -> Result<Anc> {
+        self.has_reports("noise control")?;
         // The setter 0x46 does not answer reads; its mirror does.
         let raw = self.read_u8(feature::ANC_MIRROR)?;
         Anc::from_byte(raw).ok_or_else(|| Error::Protocol(format!("ANC value 0x{raw:02X}")))
@@ -367,6 +549,7 @@ impl Headset {
 
     /// Write the ANC mode and return immediately.
     pub fn set_anc(&self, mode: Anc) -> Result<()> {
+        self.has_reports("noise control")?;
         Ok(self.hid.set_feature(&[feature::ANC, mode.as_byte()])?)
     }
 
@@ -396,6 +579,9 @@ impl Headset {
     }
 
     pub fn sidetone(&self) -> Result<Sidetone> {
+        if self.is_envelope() {
+            return Ok(envelope::sidetone(self.ask_byte(envelope::key::SIDETONE)?));
+        }
         // The setter 0x5D does not answer reads; its mirror does.
         let raw = self.read_u8(feature::SIDETONE_MIRROR)?;
         Sidetone::from_byte(raw)
@@ -407,11 +593,26 @@ impl Headset {
     /// The device emits no event for sidetone, so an event-driven client will
     /// not see the change — read it back instead.
     pub fn set_sidetone(&self, level: Sidetone) -> Result<()> {
+        if self.is_envelope() {
+            let value = [envelope::sidetone_byte(level)];
+            return Ok(self.hid.set_feature(&envelope::set(envelope::key::SIDETONE, &value))?);
+        }
         Ok(self.hid.set_feature(&[feature::SIDETONE, level.as_byte()])?)
     }
 
     /// Write the sidetone level and wait until it reads back.
     pub fn set_sidetone_confirmed(&self, level: Sidetone, timeout: Duration) -> Result<Sidetone> {
+        if self.is_envelope() {
+            self.change(
+                "sidetone",
+                envelope::key::SIDETONE,
+                &[envelope::sidetone_byte(level)],
+                Event::Sidetone(level),
+                || Ok(self.sidetone()? == level),
+                timeout,
+            )?;
+            return Ok(level);
+        }
         self.require_connected()?;
         self.set_sidetone(level)?;
         // Measured as correct on the first read; poll briefly in case not.
@@ -433,12 +634,75 @@ impl Headset {
     }
 
     /// Whether the microphone is live: boom down *and* not muted.
+    ///
+    /// On the 650, whose boom comes off instead of folding: attached and not
+    /// muted.
     pub fn mic_active(&self) -> Result<bool> {
+        if self.is_envelope() {
+            return Ok(self.mic_present()? && !self.mic_muted()?);
+        }
         Ok(self.read_u8(feature::MIC_ACTIVE)? != 0)
+    }
+
+    /// Whether the boom microphone is attached (Quantum 650 only).
+    pub fn mic_present(&self) -> Result<bool> {
+        self.has_envelope("detachable microphone")?;
+        Ok(envelope::is_on(self.ask_byte(envelope::key::MIC_PRESENT)?))
+    }
+
+    /// Whether the microphone is muted on the headset (Quantum 650 only; the
+    /// 810 only tells whether it is live, see [`Headset::mic_active`]).
+    pub fn mic_muted(&self) -> Result<bool> {
+        self.has_envelope("microphone mute")?;
+        Ok(envelope::is_on(self.ask_byte(envelope::key::MIC_MUTE)?))
+    }
+
+    /// Mutes or unmutes the microphone on the headset, as its own button
+    /// does, and waits until it says so (Quantum 650 only).
+    pub fn set_mic_muted_confirmed(&self, muted: bool, timeout: Duration) -> Result<bool> {
+        self.has_envelope("microphone mute")?;
+        self.change(
+            "microphone mute",
+            envelope::key::MIC_MUTE,
+            &[envelope::on_off(muted)],
+            Event::MicMuted(muted),
+            || Ok(self.mic_muted()? == muted),
+            timeout,
+        )?;
+        Ok(muted)
+    }
+
+    /// Minutes without sound before the headset switches itself off, 0 for
+    /// never (Quantum 650 only).
+    pub fn auto_off(&self) -> Result<u16> {
+        self.has_envelope("automatic power-off setting")?;
+        let raw = self.ask(envelope::key::AUTO_OFF)?;
+        envelope::auto_off_minutes(&raw).ok_or_else(|| Error::Protocol(format!("auto-off value {raw:02X?}")))
+    }
+
+    /// Sets [`Headset::auto_off`] to one of [`Headset::auto_off_choices`] and
+    /// waits until the headset says so.
+    pub fn set_auto_off_confirmed(&self, minutes: u16, timeout: Duration) -> Result<u16> {
+        self.has_envelope("automatic power-off setting")?;
+        if !AUTO_OFF_CHOICES.contains(&minutes) {
+            return Err(Error::Invalid(format!("the headset can switch off after 30, 60 or 120 minutes, or 0 for never, not {minutes}")));
+        }
+        self.change(
+            "automatic power-off",
+            envelope::key::AUTO_OFF,
+            &envelope::auto_off_value(minutes),
+            Event::AutoOff(minutes),
+            || Ok(self.auto_off()? == minutes),
+            timeout,
+        )?;
+        Ok(minutes)
     }
 
     /// Game/chat dial position, 0-16.
     pub fn dial(&self) -> Result<u8> {
+        if self.is_envelope() {
+            return Ok(envelope::dial(self.ask_byte(envelope::key::BALANCE)?));
+        }
         self.read_u8(feature::DIAL)
     }
 
@@ -446,12 +710,14 @@ impl Headset {
     ///
     /// May make the device emit an [`Event::Lights`]; see the crate docs.
     pub fn lights_on(&self) -> Result<bool> {
+        self.has_reports("lights")?;
         // The setter 0x4B does not answer reads; its mirror does.
         Ok(self.read_u8(feature::LIGHTS_MIRROR)? != 0)
     }
 
     /// Switch the lights on or off and return immediately.
     pub fn set_lights(&self, on: bool) -> Result<()> {
+        self.has_reports("lights")?;
         Ok(self.hid.set_feature(&[feature::LIGHTS, u8::from(on)])?)
     }
 
@@ -465,7 +731,7 @@ impl Headset {
     /// not.
     pub fn set_lights_confirmed(&self, on: bool, timeout: Duration) -> Result<bool> {
         self.require_connected()?;
-        if self.wired {
+        if self.is_wired() {
             // Written once, as JBL's app does, and read back: switching a
             // wired model to the state it is already in may send no event,
             // and resending until one comes would repeat the write for the
@@ -495,18 +761,27 @@ impl Headset {
 
     /// The name the headset has for the paired host, e.g. `PC-myhost #1`.
     pub fn device_name(&self) -> Result<String> {
+        self.has_reports("name for this computer")?;
         let data = self.hid.get_feature(feature::DEVICE_NAME, 63)?;
         Ok(parse_device_name(&data))
     }
 
     pub fn serial(&self) -> Result<String> {
+        if self.is_envelope() {
+            return Ok(self.usb_serial.clone());
+        }
         let data = self.hid.get_feature(feature::SERIAL, 16)?;
         Ok(String::from_utf8_lossy(&data).trim_end_matches('\0').trim().to_string())
     }
 
-    /// Firmware versions, as four `major.minor.patch` strings.
+    /// Firmware versions, as `major.minor.patch` strings: four on the 810,
+    /// one on the 650.
     pub fn firmware(&self) -> Result<Vec<String>> {
-        let data = self.hid.get_feature(feature::FIRMWARE, 12)?;
+        let data = if self.is_envelope() {
+            self.ask(envelope::key::FIRMWARE)?
+        } else {
+            self.hid.get_feature(feature::FIRMWARE, 12)?
+        };
         Ok(data
             .as_chunks::<3>()
             .0
@@ -515,7 +790,7 @@ impl Headset {
             .collect())
     }
 
-    /// Read everything in one pass.
+    /// Read everything in one pass, for a model that has all of it (the 810).
     ///
     /// Reads the battery and the lights state, so it makes the device emit a
     /// battery event and possibly a lights event.
@@ -569,7 +844,7 @@ impl Headset {
         for z in zones {
             validate_lighting(z.brightness, z.speed, &z.palette)?;
         }
-        if self.wired {
+        if self.is_wired() {
             // A wired Quantum 400 (issue #4) is sent only what it needs, once:
             // the lights on if they are off, then the frames. Switching its
             // lights off and on around them, as the 810 is, left it dark or
@@ -605,18 +880,52 @@ impl Headset {
         if let Some(e) = self.pending.lock().unwrap().pop_front() {
             return Ok(e);
         }
-        Ok(Event::decode(&self.hid.read_report()?))
+        loop {
+            if let Some(e) = self.decode(&self.hid.read_report()?) {
+                return Ok(e);
+            }
+        }
     }
 
     /// Like [`Headset::next_event`], but gives up after `timeout`.
     pub fn next_event_timeout(&self, timeout: Duration) -> Result<Option<Event>> {
-        if let Some(e) = self.pending.lock().unwrap().pop_front() {
-            return Ok(Some(e));
+        let pending = self.pending.lock().unwrap().pop_front();
+        let event = match pending {
+            Some(e) => Some(e),
+            None => self.fetch(timeout)?,
+        };
+        // Muted and unmuted in quick succession, a Quantum 650 announces the
+        // old state last. What it answers when asked is right.
+        if let Some(Event::MicMuted(announced)) = event {
+            return Ok(Some(Event::MicMuted(self.mic_muted().unwrap_or(announced))));
         }
-        Ok(self
-            .hid
-            .read_report_timeout(timeout)?
-            .map(|data| Event::decode(&data)))
+        Ok(event)
+    }
+
+    /// What a report from this model means. `None` for a Quantum 650's
+    /// answers, volume wheel and phone keys, which aren't events.
+    fn decode(&self, report: &[u8]) -> Option<Event> {
+        if self.is_envelope() {
+            let message = envelope::parse(report)?;
+            return (message.command == envelope::NOTIFY).then(|| envelope::event(&message)).flatten();
+        }
+        Some(Event::decode(report))
+    }
+
+    /// The next event from the device itself, waiting at most `timeout`.
+    fn fetch(&self, timeout: Duration) -> Result<Option<Event>> {
+        let deadline = Instant::now() + timeout;
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            match self.hid.read_report_timeout(left)? {
+                None => return Ok(None),
+                Some(report) => {
+                    if let Some(e) = self.decode(&report) {
+                        return Ok(Some(e));
+                    }
+                }
+            }
+        }
     }
 
     /// Wait for a fresh event matching `want`, keeping every other event for
@@ -626,12 +935,7 @@ impl Headset {
         let mut stash = Vec::new();
         let found = await_matching(
             timeout,
-            |left| {
-                Ok(self
-                    .hid
-                    .read_report_timeout(left)?
-                    .map(|data| Event::decode(&data)))
-            },
+            |left| self.fetch(left),
             want,
             &mut stash,
         );
@@ -726,6 +1030,18 @@ pub enum Event {
     Battery(u8),
     /// Game/chat dial position, 0-16.
     Dial(u8),
+    /// The headset itself went on or off (Quantum 650).
+    Link(bool),
+    /// Battery percentage and whether it is charging (Quantum 650).
+    Power { percent: u8, charging: bool },
+    /// The microphone was muted or unmuted on the headset (Quantum 650).
+    MicMuted(bool),
+    /// The boom microphone was attached or removed (Quantum 650).
+    MicPresent(bool),
+    /// Sidetone level (Quantum 650; the 810 has no event for it).
+    Sidetone(Sidetone),
+    /// Minutes without sound before switching off, 0 for never (Quantum 650).
+    AutoOff(u16),
     /// A report this crate does not decode, kept verbatim.
     Unknown { report_id: u8, data: Vec<u8> },
 }
@@ -968,10 +1284,8 @@ mod tests {
     fn a_wired_model_gets_only_the_frames_it_needs() {
         let writes = std::sync::Arc::new(Mutex::new(Vec::new()));
         let h = Headset {
-            hid: Box::new(Recorder { inner: sim::SimTransport::new(), writes: writes.clone() }),
-            pending: Mutex::new(VecDeque::new()),
-            simulated: true,
-            wired: true,
+            model: models::lookup(VENDOR_ID, 0x20EE),
+            ..Headset::over(Box::new(Recorder { inner: sim::SimTransport::new(), writes: writes.clone() }), 0x20EE)
         };
         let reports = |w: &Mutex<Vec<(u8, u8)>>| w.lock().unwrap().iter().map(|(r, _)| *r).collect::<Vec<_>>();
         h.set_lights_confirmed(true, CONFIRM_TIMEOUT).unwrap();
@@ -1002,13 +1316,189 @@ mod tests {
         // link to ask about (the Quantum 400 doesn't answer 0x68 at all).
         let mut h = Headset::open_simulated_disconnected();
         assert!(!h.connected().unwrap());
-        h.wired = true;
+        h.model = models::lookup(VENDOR_ID, 0x20EE);
+        assert!(h.is_wired());
         assert!(h.connected().unwrap());
+    }
+
+    #[test]
+    fn the_350_is_not_asked_for_features_it_lacks() {
+        let h = Headset {
+            model: models::lookup(VENDOR_ID, 0x206B),
+            ..Headset::over(Box::new(sim::SimTransport::new()), 0x206B)
+        };
+        assert!(h.lacks(models::Feature::NoiseControl));
+        assert!(h.lacks(models::Feature::Lights));
+        assert!(h.lacks(models::Feature::Lighting));
+        assert!(!h.lacks(models::Feature::Reads));
+        assert!(!h.lacks(models::Feature::Sidetone));
+        assert!(!h.is_wired());
+        assert_eq!(h.model().map(|m| m.name), Some("Quantum 350 Wireless"));
     }
 
     #[test]
     fn headset_can_move_between_threads() {
         fn assert_send_sync<T: Send + Sync>() {}
         assert_send_sync::<Headset>();
+    }
+
+    #[test]
+    fn a_650_reads_through_its_own_protocol() {
+        let h = Headset::open_simulated_650();
+        assert_eq!(h.id(), "0ecb:2125");
+        assert_eq!(h.model().map(|m| m.name), Some("Quantum 650 Wireless"));
+        assert!(h.connected().unwrap());
+        assert_eq!(h.battery().unwrap(), 80);
+        assert_eq!(h.charging().unwrap(), Some(false));
+        assert_eq!(h.sidetone().unwrap(), Sidetone::Off);
+        assert!(h.mic_active().unwrap());
+        assert!(!h.mic_muted().unwrap());
+        assert_eq!(h.dial().unwrap(), 8);
+        assert_eq!(h.auto_off().unwrap(), 30);
+        assert_eq!(h.firmware().unwrap(), ["25.30.12"]);
+        assert_eq!(h.serial().unwrap(), "SIM0650-0000000");
+    }
+
+    #[test]
+    fn a_650_confirms_its_writes() {
+        let h = Headset::open_simulated_650();
+        for level in [Sidetone::High, Sidetone::High, Sidetone::Low, Sidetone::Off] {
+            assert_eq!(h.set_sidetone_confirmed(level, CONFIRM_TIMEOUT).unwrap(), level);
+            assert_eq!(h.sidetone().unwrap(), level);
+        }
+        assert!(h.set_mic_muted_confirmed(true, CONFIRM_TIMEOUT).unwrap());
+        assert!(h.mic_muted().unwrap());
+        assert!(!h.mic_active().unwrap());
+        assert!(!h.set_mic_muted_confirmed(false, CONFIRM_TIMEOUT).unwrap());
+        assert!(h.mic_active().unwrap());
+        for &minutes in h.auto_off_choices() {
+            assert_eq!(h.set_auto_off_confirmed(minutes, CONFIRM_TIMEOUT).unwrap(), minutes);
+            assert_eq!(h.auto_off().unwrap(), minutes);
+        }
+        assert!(matches!(h.set_auto_off_confirmed(45, CONFIRM_TIMEOUT), Err(Error::Invalid(_))));
+        // A confirmation isn't handed out again as a change.
+        assert_eq!(h.next_event_timeout(Duration::from_millis(20)).unwrap(), None);
+    }
+
+    #[test]
+    fn a_650_has_no_noise_control_or_lights() {
+        let h = Headset::open_simulated_650();
+        for feature in [models::Feature::NoiseControl, models::Feature::Lights, models::Feature::Lighting] {
+            assert!(h.lacks(feature), "{feature:?}");
+        }
+        assert!(matches!(h.anc(), Err(Error::Invalid(_))));
+        assert!(matches!(h.set_anc_confirmed(Anc::On, CONFIRM_TIMEOUT), Err(Error::Invalid(_))));
+        assert!(matches!(h.set_lights_confirmed(true, CONFIRM_TIMEOUT), Err(Error::Invalid(_))));
+        assert!(matches!(h.set_lighting(Zone::Logo, 100, 50, &[Colour::new(1, 2, 3)], Effect::SOLID), Err(Error::Invalid(_))));
+    }
+
+    #[test]
+    fn an_810_has_no_mic_mute_or_auto_off() {
+        let h = Headset::open_simulated();
+        assert!(!h.has_mic_mute());
+        assert!(h.auto_off_choices().is_empty());
+        assert_eq!(h.charging().unwrap(), None);
+        assert!(matches!(h.set_mic_muted_confirmed(true, CONFIRM_TIMEOUT), Err(Error::Invalid(_))));
+        assert!(matches!(h.auto_off(), Err(Error::Invalid(_))));
+    }
+
+    #[test]
+    fn a_650s_buttons_arrive_as_events_even_during_a_read() {
+        let sim = std::sync::Arc::new(sim_envelope::EnvelopeSim::new(true));
+        struct Shared(std::sync::Arc<sim_envelope::EnvelopeSim>);
+        impl Transport for Shared {
+            fn get_feature(&self, r: u8, len: usize) -> std::io::Result<Vec<u8>> {
+                self.0.get_feature(r, len)
+            }
+            fn get_feature_debug(&self, r: u8, len: usize) -> std::io::Result<(i32, Vec<u8>)> {
+                self.0.get_feature_debug(r, len)
+            }
+            fn set_feature(&self, payload: &[u8]) -> std::io::Result<()> {
+                self.0.set_feature(payload)
+            }
+            fn read_report(&self) -> std::io::Result<Vec<u8>> {
+                self.0.read_report()
+            }
+            fn read_report_timeout(&self, timeout: Duration) -> std::io::Result<Option<Vec<u8>>> {
+                self.0.read_report_timeout(timeout)
+            }
+        }
+        let h = Headset::simulated_650(Shared(sim.clone()));
+        sim.announce(envelope::key::MIC_MUTE, &[0xff]);
+        sim.announce(envelope::key::BALANCE, &[0x80]);
+        sim.announce(envelope::key::BATTERY, &[0x80 | 81]);
+        // The read finds its own answer among them and loses none.
+        assert_eq!(h.auto_off().unwrap(), 30);
+        let mut seen = Vec::new();
+        while let Some(e) = h.next_event_timeout(Duration::from_millis(20)).unwrap() {
+            seen.push(e);
+        }
+        assert_eq!(seen, [Event::MicMuted(true), Event::Dial(16), Event::Power { percent: 81, charging: true }]);
+
+        // Muted and unmuted at once, it announces the mute last of all.
+        sim.announce(envelope::key::MIC_MUTE, &[0x7f]);
+        sim.announce_late(envelope::key::MIC_MUTE, &[0xff]);
+        for _ in 0..2 {
+            assert_eq!(h.next_event_timeout(Duration::from_millis(20)).unwrap(), Some(Event::MicMuted(false)));
+        }
+    }
+
+    #[test]
+    fn a_650_that_is_off_says_so() {
+        let h = Headset::simulated_650(sim_envelope::EnvelopeSim::new(false));
+        assert!(!h.connected().unwrap());
+        assert_eq!(h.firmware().unwrap(), ["25.30.12"]);
+        assert!(matches!(h.set_sidetone_confirmed(Sidetone::Low, CONFIRM_TIMEOUT), Err(Error::NotConnected)));
+        assert!(matches!(h.battery(), Err(Error::Timeout(_))));
+    }
+
+    #[test]
+    fn supported_products() {
+        for product in [0x2069, 0x2125, 0x2126] {
+            assert!(Headset::supports(product));
+            assert!(models::lookup(VENDOR_ID, product).unwrap().verified(), "{product:04x}");
+        }
+        assert!(!Headset::supports(0x213B), "the 650X is another product");
+        assert!(!Headset::supports(0x203E));
+    }
+
+    /// Run with `cargo test -p jbl-quantum real_650 -- --ignored --nocapture`
+    /// with a 650 switched on. Changes ordinary settings and puts each back;
+    /// the headset beeps for the microphone.
+    #[test]
+    #[ignore = "needs a Quantum 650 plugged in and switched on"]
+    fn a_real_650_reads_and_confirms_its_writes() {
+        let node = Headset::discover()
+            .unwrap()
+            .into_iter()
+            .find(|n| envelope::PRODUCT_IDS.contains(&n.product_id))
+            .expect("a Quantum 650");
+        let h = Headset::open(&node).unwrap();
+        assert!(h.connected().unwrap(), "switch the headset on");
+        println!(
+            "{} serial {:?} firmware {:?} battery {}% charging {:?} dial {}",
+            h.id(),
+            h.serial().unwrap(),
+            h.firmware().unwrap(),
+            h.battery().unwrap(),
+            h.charging().unwrap(),
+            h.dial().unwrap()
+        );
+        let (sidetone, auto_off, muted) = (h.sidetone().unwrap(), h.auto_off().unwrap(), h.mic_muted().unwrap());
+        println!("sidetone {sidetone:?} auto-off {auto_off} muted {muted} mic present {}", h.mic_present().unwrap());
+        for level in [Sidetone::Low, Sidetone::Mid, Sidetone::High, Sidetone::Off, sidetone] {
+            let took = Instant::now();
+            assert_eq!(h.set_sidetone_confirmed(level, CONFIRM_TIMEOUT).unwrap(), level);
+            println!("sidetone {level:?} confirmed in {:?}", took.elapsed());
+            assert_eq!(h.sidetone().unwrap(), level);
+        }
+        for minutes in [0, 60, 120, 30, auto_off] {
+            h.set_auto_off_confirmed(minutes, CONFIRM_TIMEOUT).unwrap();
+            assert_eq!(h.auto_off().unwrap(), minutes);
+        }
+        for want in [!muted, muted] {
+            h.set_mic_muted_confirmed(want, CONFIRM_TIMEOUT).unwrap();
+            assert_eq!(h.mic_muted().unwrap(), want);
+        }
     }
 }

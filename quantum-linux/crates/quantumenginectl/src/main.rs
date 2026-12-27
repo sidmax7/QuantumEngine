@@ -1,4 +1,4 @@
-//! Command-line control for JBL Quantum 810 Wireless headsets.
+//! Command-line control for JBL Quantum 810 and 650 Wireless headsets.
 //!
 //! Every command except `devices` (a plain hidraw enumeration, with no
 //! device access) goes through the `quantumengined` service over
@@ -7,13 +7,14 @@
 
 mod dbus;
 
+use jbl_quantum::models::Feature;
 use jbl_quantum::{Colour, Effect, Headset, Zone, MAX_SLOTS};
 use quantumengine_dbus::{HeadsetProxyBlocking, ZoneLightingArg};
 use std::process::ExitCode;
 use std::time::Duration;
 
 const USAGE: &str = "\
-quantumenginectl — control a JBL Quantum 810 Wireless headset
+quantumenginectl — control a JBL Quantum 810 or 650 Wireless headset
 
 USAGE:
     quantumenginectl [--json] <COMMAND>
@@ -24,7 +25,14 @@ COMMANDS:
     anc [off|on|talkthru]       show or set noise cancelling
     sidetone [off|low|mid|high] show or set microphone monitoring
     mic                         whether the microphone is live
+    mute [on|off]               show or set the headset's own microphone mute
+                                (Quantum 650)
+    auto-off [never|30|60|120]  show or set the minutes without sound before
+                                the headset switches off (Quantum 650)
     dial                        game/chat dial position, 0-16
+    chatmix [on|off]            show or set a separate output for voice chat
+                                that the dial turns up and down against
+                                everything else (Quantum 650)
     lights [on|off]             show or set the lights
     rgb <zone> <effect> <colour>...
                                 configure lighting and switch it on
@@ -118,7 +126,7 @@ fn run(args: &[String], json: bool) -> Result<(), String> {
                 .collect();
             println!("[{}]", entries.join(","));
         } else if nodes.is_empty() {
-            println!("no JBL Quantum 810 dongle found");
+            println!("{}", jbl_quantum::Error::NotFound);
         } else {
             for n in &nodes {
                 println!("{}  {}", n.path.display(), n.name);
@@ -170,6 +178,33 @@ fn run(args: &[String], json: bool) -> Result<(), String> {
                 println!("{}", if active { "active" } else { "inactive" });
             }
         }
+        "mute" => {
+            require_ready(&proxy)?;
+            if !proxy.can_mute_mic().map_err(dbus_err)? {
+                return Err("this headset can't be muted from here; use its own button".into());
+            }
+            let muted = match params.first() {
+                None => proxy.mic_muted().map_err(dbus_err)?,
+                Some(value) => proxy.set_mic_muted(parse_on_off(value)?).map_err(dbus_err)?,
+            };
+            emit(json, "mic_muted", if muted { "on" } else { "off" });
+        }
+        "auto-off" => {
+            require_ready(&proxy)?;
+            let choices = proxy.auto_off_choices().map_err(dbus_err)?;
+            if choices.is_empty() {
+                return Err("this headset has no automatic power-off setting".into());
+            }
+            let minutes = match params.first() {
+                None => proxy.auto_off().map_err(dbus_err)?,
+                Some(value) => proxy.set_auto_off(parse_auto_off(value, &choices)?).map_err(dbus_err)?,
+            };
+            if json {
+                println!("{{\"auto_off_minutes\":{minutes}}}");
+            } else {
+                println!("{}", auto_off_label(minutes));
+            }
+        }
         "dial" => {
             let pos = proxy.dial().map_err(dbus_err)?;
             if json {
@@ -197,6 +232,7 @@ fn run(args: &[String], json: bool) -> Result<(), String> {
         "watch" => cmd_watch(&proxy, json)?,
         "eq" => cmd_eq(&proxy, params, json)?,
         "surround" => cmd_surround(&proxy, params, json)?,
+        "chatmix" => cmd_chat_mix(&proxy, params, json)?,
         "volume" => cmd_volume(&proxy, params, json)?,
         "unverified" => cmd_unverified(&proxy, params, json)?,
         "update" => cmd_update(&proxy, params, json)?,
@@ -223,6 +259,12 @@ fn cmd_status(proxy: &HeadsetProxyBlocking, json: bool) -> Result<(), String> {
     let anc = proxy.anc().map_err(dbus_err)?;
     let sidetone = proxy.sidetone().map_err(dbus_err)?;
     let mic_active = proxy.mic_active().map_err(dbus_err)?;
+    // An older service has none of these four.
+    let charging = proxy.charging().unwrap_or(false);
+    let can_mute = proxy.can_mute_mic().unwrap_or(false);
+    let mic_muted = proxy.mic_muted().unwrap_or(false);
+    let auto_off_choices = proxy.auto_off_choices().unwrap_or_default();
+    let auto_off = proxy.auto_off().unwrap_or(0);
     let dial = proxy.dial().map_err(dbus_err)?;
     let lights_on = proxy.lights_on().map_err(dbus_err)?;
     let device_name = proxy.device_name().map_err(dbus_err)?;
@@ -230,6 +272,7 @@ fn cmd_status(proxy: &HeadsetProxyBlocking, json: bool) -> Result<(), String> {
     let firmware = proxy.firmware().map_err(dbus_err)?;
     let eq = Eq::read(proxy)?;
     let surround = Surround::read(proxy)?;
+    let chat_mix = ChatMix::read(proxy);
     let update = UpdateInfo::read(proxy)?;
     // The headset being served, or else an unverified one that is plugged in.
     // An older service has neither property.
@@ -242,14 +285,18 @@ fn cmd_status(proxy: &HeadsetProxyBlocking, json: bool) -> Result<(), String> {
     if json {
         let fw: Vec<String> = firmware.iter().map(|f| format!("\"{f}\"")).collect();
         println!(
-            "{{\"link\":\"{link}\",\"battery_percent\":{battery},\"anc\":\"{anc}\",\"sidetone\":\"{sidetone}\",\
+            "{{\"link\":\"{link}\",\"battery_percent\":{battery},\"charging\":{charging},\"can_mute_mic\":{can_mute},\"mic_muted\":{mic_muted},\
+             \"auto_off_minutes\":{},\"auto_off_choices\":[{}],\"anc\":\"{anc}\",\"sidetone\":\"{sidetone}\",\
              \"mic_active\":{mic_active},\"dial\":{dial},\"lights_on\":{lights_on},\"device_name\":\"{}\",\"serial\":\"{}\",\"firmware\":[{}],\
-             \"eq\":{},\"surround\":{},\"volume\":{},\"update\":{},\"model\":{}}}",
+             \"eq\":{},\"surround\":{},\"chat_mix\":{},\"volume\":{},\"update\":{},\"model\":{}}}",
+            if auto_off_choices.is_empty() { "null".into() } else { auto_off.to_string() },
+            auto_off_choices.iter().map(u16::to_string).collect::<Vec<_>>().join(","),
             escape(&device_name),
             escape(&serial),
             fw.join(","),
             eq.json(),
             surround.json(),
+            chat_mix.as_ref().map_or("null".into(), ChatMix::json),
             volume_json(proxy),
             update.json(),
             model_json(&model_id, model)
@@ -259,17 +306,33 @@ fn cmd_status(proxy: &HeadsetProxyBlocking, json: bool) -> Result<(), String> {
             println!("headset:   {}", link_note(&link));
             println!("           values below are defaults until it reconnects");
         }
+        let lacks = |f: Feature| model.is_some_and(|m| !has(m, f));
         if model.is_some_and(|m| m.family == jbl_quantum::models::Family::Wired) {
             println!("power:     wired (no battery or noise control)");
         } else {
-            println!("battery:   {battery}%");
-            println!("anc:       {anc}");
+            println!("battery:   {battery}%{}", if charging { " (charging)" } else { "" });
+            if !lacks(Feature::NoiseControl) {
+                println!("anc:       {anc}");
+            }
         }
-        println!("sidetone:  {sidetone}");
-        println!("mic:       {}", if mic_active { "active" } else { "inactive" });
+        if !lacks(Feature::Sidetone) {
+            println!("sidetone:  {sidetone}");
+        }
+        println!(
+            "mic:       {}{}",
+            if mic_active { "active" } else { "inactive" },
+            if can_mute && mic_muted { " (muted on the headset)" } else { "" }
+        );
+        if !auto_off_choices.is_empty() {
+            println!("auto-off:  {}", auto_off_label(auto_off));
+        }
         println!("dial:      {dial} ({})", dial_label(dial));
-        println!("lights:    {}", if lights_on { "on" } else { "off" });
-        println!("paired to: {device_name}");
+        if !lacks(Feature::Lights) {
+            println!("lights:    {}", if lights_on { "on" } else { "off" });
+        }
+        if !device_name.is_empty() {
+            println!("paired to: {device_name}");
+        }
         println!("serial:    {serial}");
         println!("firmware:  {}", firmware.join(", "));
         if let Some(m) = model {
@@ -277,6 +340,9 @@ fn cmd_status(proxy: &HeadsetProxyBlocking, json: bool) -> Result<(), String> {
         }
         println!("eq:        {}", eq.summary());
         println!("surround:  {}", surround.summary());
+        if let Some(chat_mix) = &chat_mix {
+            println!("chat mix:  {}", chat_mix.summary());
+        }
         if let (Ok(true), Ok(percent)) = (proxy.volume_available(), proxy.volume()) {
             println!("volume:    {percent}%");
         }
@@ -370,6 +436,46 @@ fn cmd_surround(proxy: &HeadsetProxyBlocking, params: &[String], json: bool) -> 
     Ok(())
 }
 
+struct ChatMix {
+    enabled: bool,
+    status: String,
+}
+
+impl ChatMix {
+    /// Nothing for a headset that mixes game and chat by itself, or from a
+    /// service too old to do it.
+    fn read(proxy: &HeadsetProxyBlocking) -> Option<Self> {
+        proxy.can_mix_chat().unwrap_or(false).then(|| Self {
+            enabled: proxy.chat_mix_enabled().unwrap_or(false),
+            status: proxy.chat_mix_status().unwrap_or_default(),
+        })
+    }
+
+    fn summary(&self) -> String {
+        let mut text = if self.enabled { "on (QuantumEngine Chat)" } else { "off" }.to_string();
+        if !self.status.is_empty() {
+            text.push_str(&format!(" — {}", self.status));
+        }
+        text
+    }
+
+    fn json(&self) -> String {
+        format!("{{\"enabled\":{},\"status\":\"{}\"}}", self.enabled, escape(&self.status))
+    }
+}
+
+fn cmd_chat_mix(proxy: &HeadsetProxyBlocking, params: &[String], json: bool) -> Result<(), String> {
+    match params.first().map(String::as_str) {
+        None => {}
+        Some("on") => drop(proxy.set_chat_mix_enabled(true).map_err(dbus_err)?),
+        Some("off") => drop(proxy.set_chat_mix_enabled(false).map_err(dbus_err)?),
+        Some(other) => return Err(format!("chatmix takes on or off, not '{other}'")),
+    }
+    let chat_mix = ChatMix::read(proxy).ok_or("this headset mixes game and chat by itself, or it is off")?;
+    println!("{}", if json { chat_mix.json() } else { chat_mix.summary() });
+    Ok(())
+}
+
 /// The headset output's volume. An older service has no volume to show.
 fn cmd_volume(proxy: &HeadsetProxyBlocking, params: &[String], json: bool) -> Result<(), String> {
     if let Some(value) = params.first() {
@@ -455,7 +561,7 @@ fn cmd_unverified(proxy: &HeadsetProxyBlocking, params: &[String], json: bool) -
         if let Some(m) = jbl_quantum::models::lookup_id(&id) {
             println!("family:    {}, {}", m.family.label(), m.kind().as_str());
             if let Some(f) = m.features {
-                for x in jbl_quantum::models::Feature::ALL {
+                for x in Feature::ALL {
                     let s = f.get(x);
                     let note = if s.note.is_empty() { String::new() } else { format!(": {}", s.note) };
                     println!("  {:<20} {}{note}", x.label(), s.status.label());
@@ -484,19 +590,28 @@ fn model_json(id: &str, model: Option<&jbl_quantum::models::Model>) -> String {
     match model {
         None => "null".into(),
         Some(m) => format!(
-            "{{\"id\":\"{}\",\"name\":\"JBL {}\",\"family\":\"{}\",\"kind\":\"{}\",\"verified\":{}}}",
+            "{{\"id\":\"{}\",\"name\":\"JBL {}\",\"family\":\"{}\",\"kind\":\"{}\",\"verified\":{},\
+             \"has_noise_control\":{},\"has_lights\":{}}}",
             escape(id),
             escape(m.name),
             m.family.as_str(),
             m.kind().as_str(),
-            m.verified()
+            m.verified(),
+            has(m, Feature::NoiseControl),
+            has(m, Feature::Lights)
         ),
     }
 }
 
+/// Whether the model has a feature at all, whatever is known about how well
+/// it works.
+fn has(model: &jbl_quantum::models::Model, feature: Feature) -> bool {
+    model.features.is_some_and(|f| f.get(feature).status != jbl_quantum::models::Status::Absent)
+}
+
 /// Every model in the catalogue, and what's known about each.
 fn cmd_models(json: bool) {
-    use jbl_quantum::models::{Feature, MODELS, VENDOR};
+    use jbl_quantum::models::{MODELS, VENDOR};
     if json {
         let rows: Vec<String> = MODELS
             .iter()
@@ -816,6 +931,9 @@ fn cmd_rgb(proxy: &HeadsetProxyBlocking, params: &[String]) -> Result<(), String
 struct WatchState {
     link: String,
     battery: u8,
+    charging: bool,
+    mic_muted: bool,
+    auto_off: u16,
     anc: String,
     sidetone: String,
     mic_active: bool,
@@ -828,6 +946,9 @@ impl WatchState {
         Ok(Self {
             link: proxy.link().map_err(dbus_err)?,
             battery: proxy.battery().map_err(dbus_err)?,
+            charging: proxy.charging().unwrap_or(false),
+            mic_muted: proxy.mic_muted().unwrap_or(false),
+            auto_off: proxy.auto_off().unwrap_or(0),
             anc: proxy.anc().map_err(dbus_err)?,
             sidetone: proxy.sidetone().map_err(dbus_err)?,
             mic_active: proxy.mic_active().map_err(dbus_err)?,
@@ -847,6 +968,18 @@ fn cmd_watch(proxy: &HeadsetProxyBlocking, json: bool) -> Result<(), String> {
         }
         if cur.battery != prev.battery {
             print_watch_event(json, "battery", &cur.battery.to_string(), &format!("battery: {}%", cur.battery));
+        }
+        if cur.charging != prev.charging {
+            let text = if cur.charging { "charging" } else { "not charging" };
+            print_watch_event(json, "charging", &cur.charging.to_string(), &format!("battery: {text}"));
+        }
+        if cur.mic_muted != prev.mic_muted {
+            let text = if cur.mic_muted { "on" } else { "off" };
+            print_watch_event(json, "mic_muted", &cur.mic_muted.to_string(), &format!("mute: {text}"));
+        }
+        if cur.auto_off != prev.auto_off {
+            let text = format!("auto-off: {}", auto_off_label(cur.auto_off));
+            print_watch_event(json, "auto_off_minutes", &cur.auto_off.to_string(), &text);
         }
         if cur.anc != prev.anc {
             print_watch_event(json, "anc", &format!("\"{}\"", cur.anc), &format!("anc: {}", cur.anc));
@@ -922,6 +1055,23 @@ fn parse_sidetone(value: &str) -> Result<(), String> {
     match value {
         "off" | "low" | "mid" | "high" => Ok(()),
         other => Err(format!("unknown sidetone level '{other}' (off, low, mid, high)")),
+    }
+}
+
+/// Minutes for `auto-off`, one of the headset's own choices.
+fn parse_auto_off(value: &str, choices: &[u16]) -> Result<u16, String> {
+    let minutes = if value == "never" { Some(0) } else { value.parse().ok() };
+    minutes.filter(|m| choices.contains(m)).ok_or_else(|| {
+        let known: Vec<String> =
+            choices.iter().map(|&m| if m == 0 { "never".into() } else { m.to_string() }).collect();
+        format!("unknown auto-off time '{value}' ({})", known.join(", "))
+    })
+}
+
+fn auto_off_label(minutes: u16) -> String {
+    match minutes {
+        0 => "never".into(),
+        m => format!("after {m} minutes without sound"),
     }
 }
 
