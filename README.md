@@ -52,7 +52,7 @@ Hardware volume isn't supported over the dongle, nor is the 810's auto-off timer
 | Quantum 800 | `0ecb:1f47` `0ecb:203e` | Wireless flagship | 🟢 Every read answers; it reports no serial number. (issue #2) | 🟡 Only with the mic boom raised; with it down the headset plays an error tone. (issue #2) | 🟢 (issue #2) | 🟢 (issue #2) | ⚪ Rebuilt in 0.4.5 to work the way JBL's own app drives the 800; not tried yet. | ⚪ |
 | Quantum 850 Wireless | `0ecb:219a` `0ecb:219b` `0ecb:219c` | Wireless flagship | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ |
 | Quantum 910 Wireless | `0ecb:2088` `0ecb:209c` | Wireless flagship | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ |
-| Quantum 910P Console Wireless | `0ecb:20a2` `0ecb:20a4` | Wireless flagship | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ |
+| Quantum 910P Console Wireless | `0ecb:20a2` `0ecb:20a4` | Wireless flagship | 🟢 All ten reads answer; head-tracking button cycles Spatial Sound, Headtracker and Off in 0.5.2. Game/chat dial needs to be turned almost full Chat to hear friends. (issue #11) | 🟢 (issue #11) | 🟢 (issue #11) | 🟢 (issue #11) | 🟢 All three zones (logo, ring, notch) work in 0.5.2. (issue #11) | 🟢 (issue #11) |
 | Quantum 910X Wireless for Xbox | `0ecb:209d` `0ecb:209f` `0ecb:2147` `0ecb:214a` | Wireless flagship | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ |
 | Quantum 950 Wireless | `0ecb:2127` `0ecb:2128` `0ecb:2129` | Wireless flagship | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ |
 | Quantum 950X Wireless | `0ecb:2141` | Wireless flagship | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ |

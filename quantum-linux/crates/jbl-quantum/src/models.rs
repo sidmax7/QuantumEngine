@@ -390,6 +390,22 @@ const QUANTUM_350: Features = Features {
     eq: Support::from(Status::Reported, "", "issues #5, #8, #14"),
 };
 
+/// From Krerich's report on issue #11 (0ecb:20a2). All ten reads answer,
+/// every feature works including the third lighting zone (Notch, 0x02) added
+/// in 0.5.2, and the head-tracking button cycles Spatial / Headtracker / Off.
+const QUANTUM_910P: Features = Features {
+    reads: Support::from(
+        Status::Reported,
+        "All ten reads answer; head-tracking button cycles Spatial Sound, Headtracker and Off in 0.5.2. Game/chat dial needs to be turned almost full Chat to hear friends.",
+        "issue #11",
+    ),
+    noise_control: Support::from(Status::Reported, "", "issue #11"),
+    sidetone: Support::from(Status::Reported, "", "issue #11"),
+    lights: Support::from(Status::Reported, "", "issue #11"),
+    lighting: Support::from(Status::Reported, "All three zones (logo, ring, notch) work in 0.5.2.", "issue #11"),
+    eq: Support::from(Status::Reported, "", "issue #11"),
+};
+
 /// Every model, flagships first.
 pub static MODELS: &[Model] = &[
     Model { name: "Quantum 810 Wireless", family: Flagship, ids: &[0x2069], zones: LOGO_RING, features: Some(QUANTUM_810) },
@@ -401,7 +417,7 @@ pub static MODELS: &[Model] = &[
         family: Flagship,
         ids: &[0x20A2, 0x20A4],
         zones: LOGO_RING_NOTCH,
-        features: HEADSET,
+        features: Some(QUANTUM_910P),
     },
     Model {
         name: "Quantum 910X Wireless for Xbox",
