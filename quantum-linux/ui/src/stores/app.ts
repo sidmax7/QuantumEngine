@@ -259,9 +259,18 @@ export const useApp = defineStore("app", () => {
   const setEqCorrection = (c: string) => run(`eqcorrection:${c}`, () => api.setEqCorrection(c));
   /** The latest compatibility report from an unverified model. */
   const probeText = ref("");
+  const probeBaseText = ref("");
+  const probeHasEnvelope = computed(() => probeBaseText.value.includes("likely the envelope protocol"));
   const probeUnverified = () =>
     run("unverified:probe", async () => {
-      probeText.value = await api.probeUnverified();
+      const report = await api.probeUnverified();
+      probeBaseText.value = report;
+      probeText.value = report;
+    });
+  const probeUnverifiedEnvelope = () =>
+    run("unverified:probe-envelope", async () => {
+      const report = await api.probeUnverifiedEnvelope();
+      probeText.value = probeBaseText.value ? `${probeBaseText.value.trimEnd()}\n\n${report}` : report;
     });
   const setUnverified = (inUse: boolean, allowed: string[]) => run("unverified:set", () => api.setUnverified(inUse, allowed));
   const grantAccess = () => run("unverified:grant", () => api.grantUnverifiedAccess());
@@ -336,7 +345,9 @@ export const useApp = defineStore("app", () => {
     setChatMix,
     setVolume,
     probeText,
+    probeHasEnvelope,
     probeUnverified,
+    probeUnverifiedEnvelope,
     setUnverified,
     grantAccess,
     checkForUpdates,

@@ -229,6 +229,14 @@ pub async fn probe_unverified(link: Shared<'_>) -> Result<String> {
     with_proxy(&link, |p| p.probe_unverified()).await
 }
 
+/// Sends only `envelope::GET` queries to a `0x88` interface (no settings
+/// changed), as text to paste into an issue.
+#[tauri::command]
+#[specta::specta]
+pub async fn probe_unverified_envelope(link: Shared<'_>) -> Result<String> {
+    with_proxy(&link, |p| p.probe_unverified_envelope()).await
+}
+
 /// Chooses whether to use the unverified model, and which writes to allow.
 #[tauri::command]
 #[specta::specta]

@@ -60,6 +60,11 @@ export const commands = {
 	setVolume: (percent: number) => typedError<number, string>(__TAURI_INVOKE("set_volume", { percent })),
 	/**  Reads what an unverified model answers to, as text to paste into an issue. */
 	probeUnverified: () => typedError<string, string>(__TAURI_INVOKE("probe_unverified")),
+	/**
+	 *  Sends only `envelope::GET` queries to a `0x88` interface (no settings
+	 *  changed), as text to paste into an issue.
+	 */
+	probeUnverifiedEnvelope: () => typedError<string, string>(__TAURI_INVOKE("probe_unverified_envelope")),
 	/**  Chooses whether to use the unverified model, and which writes to allow. */
 	setUnverified: (inUse: boolean, allowed: string[]) => typedError<null, string>(__TAURI_INVOKE("set_unverified", { inUse, allowed })),
 	/**

@@ -50,6 +50,7 @@ export const api = {
   setChatMix: (on: boolean) => unwrap(commands.setChatMixEnabled(on)),
   setVolume: (percent: number) => unwrap(commands.setVolume(percent)),
   probeUnverified: () => unwrap(commands.probeUnverified()),
+  probeUnverifiedEnvelope: () => unwrap(commands.probeUnverifiedEnvelope()),
   setUnverified: (inUse: boolean, allowed: string[]) => unwrap(commands.setUnverified(inUse, allowed)),
   grantUnverifiedAccess: () => unwrap(commands.grantUnverifiedAccess()),
   checkForUpdates: () => unwrap(commands.checkForUpdates()),

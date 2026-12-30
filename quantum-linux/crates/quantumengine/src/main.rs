@@ -45,6 +45,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::set_chat_mix_enabled,
             commands::set_volume,
             commands::probe_unverified,
+            commands::probe_unverified_envelope,
             commands::set_unverified,
             commands::grant_unverified_access,
             commands::check_for_updates,

@@ -85,7 +85,7 @@ mod sim_envelope;
 
 pub use envelope::AUTO_OFF_CHOICES;
 pub use hidraw::HidrawNode;
-pub use probe::{ProbeReport, Reading};
+pub use probe::{EnvelopeProbeReport, EnvelopeReading, ProbeReport, Reading};
 pub use protocol::{Anc, Colour, Effect, Sidetone, Zone, MAX_SLOTS, PRODUCT_ID, VENDOR_ID};
 
 use hidraw::Transport;
@@ -347,7 +347,7 @@ impl Headset {
         Self::simulated_650(sim_envelope::EnvelopeSim::new(true))
     }
 
-    fn simulated_650(sim: impl Transport + 'static) -> Self {
+    pub(crate) fn simulated_650(sim: impl Transport + 'static) -> Self {
         let product = 0x2125;
         Self {
             simulated: true,

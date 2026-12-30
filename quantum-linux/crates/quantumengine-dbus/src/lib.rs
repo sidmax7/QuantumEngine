@@ -224,6 +224,10 @@ pub trait Headset {
     /// report, meant for pasting into an issue.
     fn probe_unverified(&self) -> zbus::Result<String>;
 
+    /// Sends only `envelope::GET` queries to a `0x88` interface (no settings
+    /// changed) and returns a plain-text report to paste into an issue.
+    fn probe_unverified_envelope(&self) -> zbus::Result<String>;
+
     /// Chooses whether to use the unverified device, and which writes to allow.
     fn set_unverified(&self, in_use: bool, allowed: Vec<String>) -> zbus::Result<()>;
 

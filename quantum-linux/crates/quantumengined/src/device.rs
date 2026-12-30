@@ -51,6 +51,9 @@ pub enum Command {
     /// Reads what an unverified model answers to, as a report to paste into an
     /// issue. Reads only.
     Probe(Reply<String>),
+    /// Sends only `envelope::GET` queries to a `0x88` interface on an
+    /// unverified model (no settings changed).
+    ProbeEnvelope(Reply<String>),
     /// Whether to use the unverified model, and which writes to allow.
     SetUnverified(bool, Vec<String>, Reply<()>),
 }
@@ -67,6 +70,7 @@ impl Command {
             Command::MicMute(_, r) => drop(r.send(Err(err))),
             Command::AutoOff(_, r) => drop(r.send(Err(err))),
             Command::Probe(r) => drop(r.send(Err(err))),
+            Command::ProbeEnvelope(r) => drop(r.send(Err(err))),
             Command::SetUnverified(_, _, r) => drop(r.send(Err(err))),
         }
     }
@@ -283,6 +287,22 @@ fn probe_all(nodes: &[HidrawNode]) -> String {
         .join("\n")
 }
 
+/// The `0x88` envelope `GET` probe report for every interface of `nodes` that
+/// declares `0x88`.
+fn probe_all_envelope(nodes: &[HidrawNode]) -> String {
+    let mut reports = Vec::new();
+    for n in nodes {
+        let report = Headset::probe_envelope_node(n);
+        if report.skipped_reason.is_none() {
+            reports.push(report.to_string());
+        }
+    }
+    if reports.is_empty() {
+        return "None of this device's interfaces declare report 0x88 (the Quantum 650-style envelope protocol).".into();
+    }
+    reports.join("\n")
+}
+
 enum Flow {
     Exit,
     /// The choice of device changed: look again.
@@ -392,7 +412,7 @@ impl<F: Fn()> Worker<F> {
         let until = Instant::now() + REOPEN_EVERY;
         while Instant::now() < until {
             match self.commands.recv_timeout(EVENT_WAIT) {
-                Ok(cmd @ (Command::SetUnverified(..) | Command::Probe(_))) if found.not_a_headset => {
+                Ok(cmd @ (Command::SetUnverified(..) | Command::Probe(_) | Command::ProbeEnvelope(_))) if found.not_a_headset => {
                     let why = format!("{} isn't a headset; QuantumEngine only controls headsets", found.name);
                     cmd.fail(Error::Invalid(why));
                 }
@@ -405,6 +425,7 @@ impl<F: Fn()> Worker<F> {
                     }
                 }
                 Ok(Command::Probe(reply)) => drop(reply.send(Ok(probe_all(&found.nodes)))),
+                Ok(Command::ProbeEnvelope(reply)) => drop(reply.send(Ok(probe_all_envelope(&found.nodes)))),
                 Ok(cmd) => {
                     let why = "this model isn't verified; choose to use it, and allow this feature, under Device";
                     self.update(|s| s.error = Some(why.into()));
@@ -631,7 +652,7 @@ impl<F: Fn()> Worker<F> {
             Command::Lights(..) | Command::Lighting(..) => Some("lights"),
             // Only a model this crate knows has these at all.
             Command::MicMute(..) | Command::AutoOff(..) => None,
-            Command::Probe(_) | Command::SetUnverified(..) => None,
+            Command::Probe(_) | Command::ProbeEnvelope(_) | Command::SetUnverified(..) => None,
         };
         if let Some(why) = feature.and_then(|f| self.denied(f)) {
             self.update(|s| s.error = Some(why.to_string()));
@@ -642,6 +663,15 @@ impl<F: Fn()> Worker<F> {
             Command::Probe(reply) => {
                 let text = if self.loose.get() {
                     Ok(probe_all(&self.nodes.borrow()))
+                } else {
+                    Err(Error::Invalid("this model is verified; there is nothing to probe".into()))
+                };
+                drop(reply.send(text));
+                Ok(())
+            }
+            Command::ProbeEnvelope(reply) => {
+                let text = if self.loose.get() {
+                    Ok(probe_all_envelope(&self.nodes.borrow()))
                 } else {
                     Err(Error::Invalid("this model is verified; there is nothing to probe".into()))
                 };

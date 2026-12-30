@@ -225,6 +225,12 @@ impl HeadsetIface {
         recv(rx)
     }
 
+    fn probe_unverified_envelope(&self) -> fdo::Result<String> {
+        let (reply, rx) = mpsc::channel();
+        self.dispatch(device::Command::ProbeEnvelope(reply))?;
+        recv(rx)
+    }
+
     fn set_unverified(&self, in_use: bool, allowed: Vec<String>) -> fdo::Result<()> {
         let (reply, rx) = mpsc::channel();
         self.dispatch(device::Command::SetUnverified(in_use, allowed, reply))?;

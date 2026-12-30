@@ -363,6 +363,23 @@ export function installMock(scenario: string) {
         case "set_update_checks":
           await change((s) => (s.update.checks = a.enabled as boolean), 200);
           return a.enabled;
+        case "probe_unverified_envelope":
+          await change(() => {}, 700);
+          return [
+            "QuantumEngine envelope probe (jbl-quantum 0.5.5)",
+            'Device:   0ecb:213b "JBL Quantum 650X Wireless" at /dev/hidraw2',
+            "Envelope GET queries only (0x88/0x86); no settings were changed.",
+            "  0x0035 link         answered     ff (on)                plausible",
+            "  0x000C firmware     answered     19 1e 0c (25.30.12)    plausible",
+            "  0x000D battery      answered     50 (80%)               plausible",
+            "  0x0023 sidetone     answered     01 (off)               plausible",
+            "  0x0C00 mic present  answered     ff (yes)               plausible",
+            "  0x0C03 mic mute     answered     7f (unmuted)           plausible",
+            "  0x0014 dial         answered     b2 (8/16)              plausible",
+            "  0x0012 auto-off     answered     08 87 (30 min)         plausible",
+            "  0x0010 bluetooth    answered     7f (off)               plausible",
+            "Summary: 9 of 9 envelope GET reads answered, 9 plausible.",
+          ].join("\n");
         case "probe_unverified":
           await change(() => {}, 700);
           return [

@@ -14,6 +14,9 @@ use crate::protocol::feature;
 use crate::{envelope, Anc, Headset, Sidetone};
 use std::collections::BTreeSet;
 use std::fmt;
+use std::time::{Duration, Instant};
+
+const ENVELOPE_PROBE_TIMEOUT: Duration = Duration::from_millis(400);
 
 /// One read, and what came back.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -173,6 +176,219 @@ fn bytes_read(
     Reading { name, report, outcome }
 }
 
+/// One Quantum 650-style envelope (`0x88`/`0x86`) `GET` read and its result.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EnvelopeReading {
+    pub name: &'static str,
+    pub key: u16,
+    pub outcome: EnvelopeOutcome,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EnvelopeOutcome {
+    /// The device answered with a value.
+    Answered { bytes: Vec<u8>, plausible: bool, shown: String },
+    /// The device answered that it has no such setting (`key == 0`).
+    Unsupported,
+    /// The device refused the read (`REFUSED` status bit).
+    Refused,
+    /// Timed out, skipped while off, or transport error.
+    Failed(String),
+}
+
+impl EnvelopeReading {
+    pub fn answered(&self) -> bool {
+        matches!(self.outcome, EnvelopeOutcome::Answered { .. })
+    }
+
+    pub fn plausible(&self) -> bool {
+        matches!(self.outcome, EnvelopeOutcome::Answered { plausible: true, .. })
+    }
+}
+
+/// Results of running read-only `envelope::GET` queries on a `0x88` interface.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EnvelopeProbeReport {
+    pub vendor_id: u16,
+    pub product_id: u16,
+    pub name: String,
+    pub path: String,
+    pub open_error: Option<String>,
+    pub skipped_reason: Option<String>,
+    pub readings: Vec<EnvelopeReading>,
+}
+
+impl EnvelopeProbeReport {
+    pub fn answered(&self) -> usize {
+        self.readings.iter().filter(|r| r.answered()).count()
+    }
+
+    pub fn plausible(&self) -> usize {
+        self.readings.iter().filter(|r| r.plausible()).count()
+    }
+
+    pub fn id(&self) -> String {
+        format!("{:04x}:{:04x}", self.vendor_id, self.product_id)
+    }
+}
+
+impl fmt::Display for EnvelopeProbeReport {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        writeln!(f, "QuantumEngine envelope probe (jbl-quantum {})", env!("CARGO_PKG_VERSION"))?;
+        writeln!(f, "Device:   {} \"{}\" at {}", self.id(), self.name, self.path)?;
+        if let Some(why) = &self.skipped_reason {
+            return writeln!(f, "Skipped:  {why}");
+        }
+        if let Some(e) = &self.open_error {
+            return writeln!(f, "Could not open the device: {e}");
+        }
+        writeln!(f, "Envelope GET queries only (0x88/0x86); no settings were changed.")?;
+        for r in &self.readings {
+            match &r.outcome {
+                EnvelopeOutcome::Answered { shown, plausible, .. } => writeln!(
+                    f,
+                    "  0x{:04X} {:<12} answered     {:<22} {}",
+                    r.key,
+                    r.name,
+                    shown,
+                    if *plausible { "plausible" } else { "unexpected value" }
+                )?,
+                EnvelopeOutcome::Unsupported => {
+                    writeln!(f, "  0x{:04X} {:<12} unsupported  not on this device", r.key, r.name)?
+                }
+                EnvelopeOutcome::Refused => writeln!(f, "  0x{:04X} {:<12} refused      headset refused read", r.key, r.name)?,
+                EnvelopeOutcome::Failed(why) => writeln!(f, "  0x{:04X} {:<12} no answer    {}", r.key, r.name, why)?,
+            }
+        }
+        writeln!(
+            f,
+            "Summary: {} of {} envelope GET reads answered, {} plausible.",
+            self.answered(),
+            self.readings.len(),
+            self.plausible()
+        )
+    }
+}
+
+fn envelope_get(hid: &dyn Transport, key: u16) -> Result<Vec<u8>, EnvelopeOutcome> {
+    hid.set_feature(&envelope::get(key)).map_err(|e| EnvelopeOutcome::Failed(e.to_string()))?;
+    let deadline = Instant::now() + ENVELOPE_PROBE_TIMEOUT;
+    while let Some(left) = deadline.checked_duration_since(Instant::now()) {
+        let Some(report) = hid.read_report_timeout(left).map_err(|e| EnvelopeOutcome::Failed(e.to_string()))? else {
+            break;
+        };
+        match envelope::parse(&report) {
+            Some(m) if m.command == envelope::GET && m.key == key => {
+                if m.refused {
+                    return Err(EnvelopeOutcome::Refused);
+                }
+                if m.value.is_empty() {
+                    return Err(EnvelopeOutcome::Failed("empty answer".into()));
+                }
+                return Ok(m.value);
+            }
+            Some(m) if m.command == envelope::GET && m.denies(key) => {
+                return Err(EnvelopeOutcome::Unsupported);
+            }
+            // Ignore unrelated announcements or answers while probing.
+            _ => {}
+        }
+    }
+    Err(EnvelopeOutcome::Failed("timed out".into()))
+}
+
+fn envelope_read(
+    hid: &dyn Transport,
+    name: &'static str,
+    key: u16,
+    decode: impl Fn(&[u8]) -> (bool, String),
+) -> EnvelopeReading {
+    let outcome = match envelope_get(hid, key) {
+        Ok(bytes) => {
+            let (plausible, shown) = decode(&bytes);
+            EnvelopeOutcome::Answered { bytes, plausible, shown }
+        }
+        Err(err) => err,
+    };
+    EnvelopeReading { name, key, outcome }
+}
+
+fn probe_envelope_reads(hid: &dyn Transport) -> Vec<EnvelopeReading> {
+    use envelope::key;
+    let link = envelope_read(hid, "link", key::LINK, |b| {
+        let raw = b[0];
+        (true, format!("{raw:02x} ({})", if envelope::is_on(raw) { "on" } else { "off" }))
+    });
+    let headset_on = !matches!(
+        &link.outcome,
+        EnvelopeOutcome::Answered { bytes, .. } if bytes.first().is_some_and(|b| !envelope::is_on(*b))
+    );
+    let firmware = envelope_read(hid, "firmware", key::FIRMWARE, |b| {
+        if b.len() >= 3 && b.len() % 3 == 0 {
+            let text = b.as_chunks::<3>().0.iter().map(|c| format!("{}.{}.{}", c[0], c[1], c[2])).collect::<Vec<_>>().join(", ");
+            (true, format!("{} ({text})", hex(b)))
+        } else {
+            (false, hex(b))
+        }
+    });
+    let mut readings = vec![link, firmware];
+    let rest: [(&'static str, u16); 7] = [
+        ("battery", key::BATTERY),
+        ("sidetone", key::SIDETONE),
+        ("mic present", key::MIC_PRESENT),
+        ("mic mute", key::MIC_MUTE),
+        ("dial", key::BALANCE),
+        ("auto-off", key::AUTO_OFF),
+        ("bluetooth", key::BLUETOOTH),
+    ];
+    if !headset_on {
+        for (name, key) in rest {
+            readings.push(EnvelopeReading {
+                name,
+                key,
+                outcome: EnvelopeOutcome::Failed("skipped (headset is off)".into()),
+            });
+        }
+        return readings;
+    }
+    readings.push(envelope_read(hid, "battery", key::BATTERY, |b| {
+        let raw = b[0];
+        match envelope::battery(raw) {
+            Some(pct) => {
+                let state = if envelope::is_on(raw) { ", charging" } else { "" };
+                (true, format!("{raw:02x} ({pct}%{state})"))
+            }
+            None => (false, hex(b)),
+        }
+    }));
+    readings.push(envelope_read(hid, "sidetone", key::SIDETONE, |b| {
+        let raw = b[0];
+        (true, format!("{raw:02x} ({})", envelope::sidetone(raw).as_str()))
+    }));
+    readings.push(envelope_read(hid, "mic present", key::MIC_PRESENT, |b| {
+        let raw = b[0];
+        (true, format!("{raw:02x} ({})", if envelope::is_on(raw) { "yes" } else { "no" }))
+    }));
+    readings.push(envelope_read(hid, "mic mute", key::MIC_MUTE, |b| {
+        let raw = b[0];
+        (true, format!("{raw:02x} ({})", if envelope::is_on(raw) { "muted" } else { "unmuted" }))
+    }));
+    readings.push(envelope_read(hid, "dial", key::BALANCE, |b| {
+        let raw = b[0];
+        (true, format!("{raw:02x} ({}/16)", envelope::dial(raw)))
+    }));
+    readings.push(envelope_read(hid, "auto-off", key::AUTO_OFF, |b| match envelope::auto_off_minutes(b) {
+        Some(0) => (true, format!("{} (never)", hex(b))),
+        Some(mins) => (true, format!("{} ({mins} min)", hex(b))),
+        None => (false, hex(b)),
+    }));
+    readings.push(envelope_read(hid, "bluetooth", key::BLUETOOTH, |b| {
+        let raw = b[0];
+        (true, format!("{raw:02x} ({})", if envelope::is_on(raw) { "on" } else { "off" }))
+    }));
+    readings
+}
+
 impl Headset {
     /// Reads, and only reads, the reports this crate knows, from `node`.
     ///
@@ -199,6 +415,35 @@ impl Headset {
     /// The same reads, on an already open headset.
     pub fn probe(&self) -> Vec<Reading> {
         probe_reads(self.hid.as_ref())
+    }
+
+    /// Sends only `envelope::GET` queries to a node whose descriptor declares
+    /// `0x88` (no settings are changed, and maintenance reports are never
+    /// touched). Nodes without `0x88` are skipped without opening them.
+    pub fn probe_envelope_node(node: &HidrawNode) -> EnvelopeProbeReport {
+        let mut report = EnvelopeProbeReport {
+            vendor_id: node.vendor_id,
+            product_id: node.product_id,
+            name: node.name.clone(),
+            path: node.path.display().to_string(),
+            open_error: None,
+            skipped_reason: None,
+            readings: Vec::new(),
+        };
+        if !hidraw::declares_feature(node, envelope::REQUEST) {
+            report.skipped_reason = Some(format!("report 0x{:02X} isn't listed in its report descriptor", envelope::REQUEST));
+            return report;
+        }
+        match Hidraw::open(&node.path) {
+            Ok(hid) => report.readings = probe_envelope_reads(&hid),
+            Err(e) => report.open_error = Some(e.to_string()),
+        }
+        report
+    }
+
+    /// The same envelope `GET` queries on an already open headset.
+    pub fn probe_envelope(&self) -> Vec<EnvelopeReading> {
+        probe_envelope_reads(self.hid.as_ref())
     }
 
     /// Whether this is the model's control interface; see
@@ -317,5 +562,37 @@ mod tests {
     fn an_envelope_interface_speaks_protocol() {
         let h = Headset::open_simulated_650();
         assert!(h.speaks_protocol());
+    }
+
+    #[test]
+    fn the_simulated_650_envelope_probes_clean() {
+        let h = Headset::open_simulated_650();
+        let reads = h.probe_envelope();
+        assert_eq!(reads.len(), 9);
+        assert!(reads.iter().all(|r| r.plausible()), "{reads:?}");
+    }
+
+    #[test]
+    fn envelope_probe_skips_when_headset_is_off() {
+        let h = Headset::simulated_650(crate::sim_envelope::EnvelopeSim::new(false));
+        let reads = h.probe_envelope();
+        assert_eq!(reads.len(), 9);
+        assert!(reads[0].plausible()); // link (off)
+        assert!(reads[1].plausible()); // firmware
+        assert!(reads[2..].iter().all(|r| matches!(&r.outcome, EnvelopeOutcome::Failed(s) if s.contains("headset is off"))));
+    }
+
+    #[test]
+    fn envelope_probe_skips_nodes_without_0x88() {
+        let node = HidrawNode {
+            path: "/dev/does-not-exist".into(),
+            vendor_id: 0x0ecb,
+            product_id: 0x2069,
+            name: "810".into(),
+        };
+        let report = Headset::probe_envelope_node(&node);
+        assert!(report.skipped_reason.is_some());
+        assert!(report.open_error.is_none());
+        assert!(report.to_string().contains("Skipped:"));
     }
 }

@@ -20,6 +20,7 @@ const model = computed(() => u.value.model);
 const headset = computed(() => !model.value || model.value.kind === "headset");
 const busy = computed(() => app.pending !== null);
 const probing = computed(() => app.pending === "unverified:probe");
+const probingEnvelope = computed(() => app.pending === "unverified:probe-envelope");
 const asking = computed(() => u.value.access.startsWith("Waiting") || app.pending === "unverified:grant");
 const copied = ref(false);
 
@@ -130,11 +131,25 @@ async function copyReport() {
         <template v-if="app.probeText">
           <pre class="report" tabindex="0" aria-label="Compatibility report">{{ app.probeText }}</pre>
           <div class="row">
+            <button
+              v-if="app.probeHasEnvelope"
+              type="button"
+              class="secondary"
+              :disabled="busy"
+              @click="app.probeUnverifiedEnvelope"
+            >
+              {{ probingEnvelope ? "Checking 0x88…" : "Check 650-style reads" }}
+            </button>
             <button type="button" class="secondary" @click="copyReport">
               <Copy :size="14" :stroke-width="1.75" />{{ copied ? "Copied" : "Copy report" }}
             </button>
             <span class="note">Paste it in a GitHub issue to help us support this model.</span>
           </div>
+          <p v-if="app.probeHasEnvelope" class="note">
+            This headset uses the Quantum 650's message format (<code>0x88</code>). Click
+            <strong>Check 650-style reads</strong> to send read-only <code>GET</code> questions (no settings are
+            changed) and add the answers to the report above.
+          </p>
         </template>
         <p v-else class="note">If it says it couldn't open the device, use Allow access first.</p>
       </div>

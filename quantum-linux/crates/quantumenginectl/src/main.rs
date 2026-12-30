@@ -52,8 +52,10 @@ COMMANDS:
     volume [0-150]              show or set the headset's output volume in
                                 percent; above 100 is a boost that can distort
     unverified                  show a headset model this isn't verified on
-    unverified probe            read-only report of what it answers to, to
-                                paste into an issue (writes nothing)
+    unverified probe [--envelope]
+                                read-only report of what it answers to, to
+                                paste into an issue (--envelope sends 0x88 GET
+                                queries only, changing no settings)
     unverified access           allow access to it (asks for your password)
     unverified use [on|off]     use it read-only, or stop
     unverified allow <feature>...
@@ -513,7 +515,12 @@ fn cmd_unverified(proxy: &HeadsetProxyBlocking, params: &[String], json: bool) -
     match params.first().map(String::as_str) {
         None => {}
         Some("probe") => {
-            print!("{}", proxy.probe_unverified().map_err(dbus_err)?);
+            let text = match params.get(1).map(String::as_str) {
+                None => proxy.probe_unverified().map_err(dbus_err)?,
+                Some("--envelope") => proxy.probe_unverified_envelope().map_err(dbus_err)?,
+                Some(other) => return Err(format!("unknown probe option '{other}' (try: unverified probe [--envelope])")),
+            };
+            print!("{text}");
             return Ok(());
         }
         Some("access") => {
