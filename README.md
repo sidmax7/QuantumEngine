@@ -200,6 +200,10 @@ The curves come from JBL QuantumENGINE's configuration files, as extracted by
 [alessandromrc](https://github.com/alessandromrc/jbl-quantum-4-linux) and
 tested by [DefSteam](https://github.com/DefSteam). Thank you both.
 
+The Quantum 650 power-on dial fix ([#15](https://github.com/sidmax7/QuantumEngine/issues/15) /
+[#16](https://github.com/sidmax7/QuantumEngine/pull/16)) was diagnosed and
+fixed by [Enadeag](https://github.com/Enadeag) (Kelvin Vroegop).
+
 ## License
 
 Licensed under either the [MIT license](quantum-linux/LICENSE-MIT) or the
