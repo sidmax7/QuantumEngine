@@ -921,6 +921,13 @@ impl Headset {
         if let Some(Event::MicMuted(announced)) = event {
             return Ok(Some(Event::MicMuted(self.mic_muted().unwrap_or(announced))));
         }
+        // Switched on, a 650 announces 0x00 for its wheel, which reads as the
+        // middle, wherever the wheel is. Again, what it answers is right.
+        if let Some(Event::Dial(announced)) = event {
+            if self.is_envelope() {
+                return Ok(Some(Event::Dial(self.dial().unwrap_or(announced))));
+            }
+        }
         Ok(event)
     }
 
@@ -1462,6 +1469,10 @@ mod tests {
         for _ in 0..2 {
             assert_eq!(h.next_event_timeout(Duration::from_millis(20)).unwrap(), Some(Event::MicMuted(false)));
         }
+
+        // Switched on, it announces a wheel that isn't mixing, wherever that is.
+        sim.announce_late(envelope::key::BALANCE, &[0x00]);
+        assert_eq!(h.next_event_timeout(Duration::from_millis(20)).unwrap(), Some(Event::Dial(16)));
     }
 
     #[test]
