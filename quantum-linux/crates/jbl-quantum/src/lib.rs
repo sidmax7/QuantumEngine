@@ -921,6 +921,11 @@ impl Headset {
         if let Some(Event::MicMuted(announced)) = event {
             return Ok(Some(Event::MicMuted(self.mic_muted().unwrap_or(announced))));
         }
+        if let Some(Event::Dial(announced)) = event {
+            if self.is_envelope() {
+                return Ok(Some(Event::Dial(self.dial().unwrap_or(announced))));
+            }
+        }
         Ok(event)
     }
 
@@ -1462,6 +1467,9 @@ mod tests {
         for _ in 0..2 {
             assert_eq!(h.next_event_timeout(Duration::from_millis(20)).unwrap(), Some(Event::MicMuted(false)));
         }
+
+        sim.announce_late(envelope::key::BALANCE, &[0x00]);
+        assert_eq!(h.next_event_timeout(Duration::from_millis(20)).unwrap(), Some(Event::Dial(16)));
     }
 
     #[test]
