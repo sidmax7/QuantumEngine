@@ -181,8 +181,9 @@ written with HID feature reports, and the headset sends events when you use its
 physical controls. The 810's protocol was worked out on Linux from the device
 itself. The 650 has one of its own, described in
 `crates/jbl-quantum/src/envelope.rs`, which owes a lot to
-[jblq-650-linux](https://github.com/mniceas/jblq-650-linux) and
-[Quantum650Control](https://github.com/SnUsOeDoW/Quantum650Control). Every
+[jblq-650-linux](https://github.com/mniceas/jblq-650-linux),
+[Quantum650Control](https://github.com/SnUsOeDoW/Quantum650Control) and
+[MyJBxHeadsetControl](https://github.com/666mille/MyJBxHeadsetControl). Every
 command the tools send has been tested on real hardware.
 
 The firmware-update commands aren't defined anywhere in the code, so no bug in
@@ -196,13 +197,22 @@ software at your own risk.
 
 ## Credits
 
-The curves come from JBL QuantumENGINE's configuration files, as extracted by
-[alessandromrc](https://github.com/alessandromrc/jbl-quantum-4-linux) and
-tested by [DefSteam](https://github.com/DefSteam). Thank you both.
+* **EQ curves:** extracted from JBL QuantumENGINE's configuration files by
+  [alessandromrc](https://github.com/alessandromrc/jbl-quantum-4-linux) and
+  tested by [DefSteam](https://github.com/DefSteam).
+* **Responsive app UI & Plasma widget ([#3](https://github.com/sidmax7/QuantumEngine/pull/3)):**
+  [DefSteam](https://github.com/DefSteam).
+* **Quantum 350 Wireless support ([#10](https://github.com/sidmax7/QuantumEngine/pull/10)):**
+  [jcv-dev](https://github.com/jcv-dev) (Juan Camilo Valencia Rivas).
+* **Quantum 650 Wireless support, envelope protocol, mute-key fix & game/chat mixing ([#13](https://github.com/sidmax7/QuantumEngine/pull/13)):**
+  [tonymark0](https://github.com/tonymark0), building on
+  [jblq-650-linux](https://github.com/mniceas/jblq-650-linux),
+  [Quantum650Control](https://github.com/SnUsOeDoW/Quantum650Control) and
+  [MyJBxHeadsetControl](https://github.com/666mille/MyJBxHeadsetControl).
+* **Quantum 650 power-on dial fix ([#15](https://github.com/sidmax7/QuantumEngine/issues/15) / [#16](https://github.com/sidmax7/QuantumEngine/pull/16)):**
+  [Enadeag](https://github.com/Enadeag) (Kelvin Vroegop).
 
-The Quantum 650 power-on dial fix ([#15](https://github.com/sidmax7/QuantumEngine/issues/15) /
-[#16](https://github.com/sidmax7/QuantumEngine/pull/16)) was diagnosed and
-fixed by [Enadeag](https://github.com/Enadeag) (Kelvin Vroegop).
+Thank you all.
 
 ## License
 
