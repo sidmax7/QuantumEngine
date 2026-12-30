@@ -67,7 +67,7 @@ Hardware volume isn't supported over the dongle, nor is the 810's auto-off timer
 | Quantum 600 | `0ecb:1f46` `0ecb:203c` | Mid-range | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ |
 | Quantum 610 Wireless | `0ecb:205c` | Mid-range | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ |
 | Quantum 650 Wireless | `0ecb:2125` `0ecb:2126` | Mid-range | ✅ Also charging, microphone mute and automatic power-off. Tested through the dongle; not yet on the USB-C cable. | ➖ (the headset says it has none) | ✅ | ➖ (it has no lights) | ➖ (it has no lights) | ✅ |
-| Quantum 650X Wireless for Xbox | `0ecb:213b` `0ecb:213d` | Mid-range | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ |
+| Quantum 650X Wireless for Xbox | `0ecb:213b` `0ecb:213d` | Mid-range | 🟢 Uses the 650's 0x88/0x86 envelope protocol (opt in via Device). Battery, firmware, serial, dial, mic and mute button work. (issue #9) | ➖ (it has none (650 envelope protocol)) | 🟢 (issue #9) | ➖ (it has no lights) | ➖ (it has no lights) | 🟢 (issue #9) |
 | Quantum 50C | `0ecb:2112` | Wired | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ |
 | Quantum 300 | `0ecb:1f52` | Wired | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ |
 | Quantum 400 | `0ecb:1f4c` `0ecb:2039` `0ecb:20ee` | Wired | 🟢 Mic, dial, lights, serial and firmware answer; being wired, it has no battery or wireless link. (issue #4) | ➖ (JBL's app has none for it) | 🟢 (issue #4) | 🟢 Fixed in 0.5.2; updates instantly. (issue #4) | 🟢 Fixed in 0.5.2; updates instantly. (issue #4) | 🟢 Worked once QuantumEngine was chosen as the output by hand. Since 0.5.0 it attaches on its own, with no 810 tuning; not tried since. (issue #4) |

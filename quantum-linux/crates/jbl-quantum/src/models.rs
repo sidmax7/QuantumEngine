@@ -406,6 +406,22 @@ const QUANTUM_910P: Features = Features {
     eq: Support::from(Status::Reported, "", "issue #11"),
 };
 
+/// From Legarel's report on issue #9 (0ecb:213b). Its report descriptor is
+/// identical to the Quantum 650's, and once opted in under Device -> Use this
+/// headset it speaks the 650's 0x88/0x86 envelope protocol.
+const QUANTUM_650X: Features = Features {
+    reads: Support::from(
+        Status::Reported,
+        "Uses the 650's 0x88/0x86 envelope protocol (opt in via Device). Battery, firmware, serial, dial, mic and mute button work.",
+        "issue #9",
+    ),
+    noise_control: Support::from(Status::Absent, "", "it has none (650 envelope protocol)"),
+    sidetone: Support::from(Status::Reported, "", "issue #9"),
+    lights: Support::from(Status::Absent, "", "it has no lights"),
+    lighting: Support::from(Status::Absent, "", "it has no lights"),
+    eq: Support::from(Status::Reported, "", "issue #9"),
+};
+
 /// Every model, flagships first.
 pub static MODELS: &[Model] = &[
     Model { name: "Quantum 810 Wireless", family: Flagship, ids: &[0x2069], zones: LOGO_RING, features: Some(QUANTUM_810) },
@@ -439,7 +455,7 @@ pub static MODELS: &[Model] = &[
     Model { name: "Quantum 600", family: MidRange, ids: &[0x1F46, 0x203C], zones: LOGO, features: HEADSET },
     Model { name: "Quantum 610 Wireless", family: MidRange, ids: &[0x205C], zones: LOGO, features: HEADSET },
     Model { name: "Quantum 650 Wireless", family: MidRange, ids: &[0x2125, 0x2126], zones: NONE, features: Some(QUANTUM_650) },
-    Model { name: "Quantum 650X Wireless for Xbox", family: MidRange, ids: &[0x213B, 0x213D], zones: NONE, features: HEADSET },
+    Model { name: "Quantum 650X Wireless for Xbox", family: MidRange, ids: &[0x213B, 0x213D], zones: NONE, features: Some(QUANTUM_650X) },
     Model { name: "Quantum 50C", family: Wired, ids: &[0x2112], zones: NONE, features: HEADSET },
     Model { name: "Quantum 300", family: Wired, ids: &[0x1F52], zones: NONE, features: HEADSET },
     Model { name: "Quantum 400", family: Wired, ids: &[0x1F4C, 0x2039, 0x20EE], zones: LOGO, features: Some(QUANTUM_400) },
