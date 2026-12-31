@@ -64,8 +64,9 @@ suggest otherwise.
 
 ## Brand Commitments
 
-- Name: QuantumEngine. App icon/logo: a violet neon "Q" ring around Tux on
-  black (`crates/quantumengined/icon.png`, `packaging/assets/`).
+- Name: QuantumEngine. App icon/logo: a white "Q" ring with a violet outline
+  around Tux, on a transparent background
+  (`crates/quantumengined/icon.png`, `packaging/assets/`).
 - Voice: plain, precise, no hype (as in the README).
 - Must not imitate JBL's branding or QuantumENGINE's interface.
 
