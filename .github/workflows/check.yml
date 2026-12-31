@@ -4,7 +4,13 @@ name: Check
 on:
   push:
     branches: [master]
+    paths-ignore: ['CHANGELOG.md', 'reverse engineer/**']
   pull_request:
+    paths-ignore: ['CHANGELOG.md', 'reverse engineer/**']
+
+concurrency:
+  group: check-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   check:

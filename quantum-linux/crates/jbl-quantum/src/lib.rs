@@ -923,7 +923,11 @@ impl Headset {
         }
         if let Some(Event::Dial(announced)) = event {
             if self.is_envelope() {
-                return Ok(Some(Event::Dial(self.dial().unwrap_or(announced))));
+                let dial = self.dial().unwrap_or(announced);
+                // Rapid wheel spins queue extra Dial notifications during the
+                // read; drop them so we don't fire redundant GET round-trips.
+                self.pending.lock().unwrap().retain(|e| !matches!(e, Event::Dial(_)));
+                return Ok(Some(Event::Dial(dial)));
             }
         }
         Ok(event)
@@ -1470,6 +1474,13 @@ mod tests {
 
         sim.announce_late(envelope::key::BALANCE, &[0x00]);
         assert_eq!(h.next_event_timeout(Duration::from_millis(20)).unwrap(), Some(Event::Dial(16)));
+
+        // Queued duplicate Dial announcements are dropped after re-reading.
+        h.pending.lock().unwrap().push_back(Event::Dial(4));
+        h.pending.lock().unwrap().push_back(Event::Dial(8));
+        h.pending.lock().unwrap().push_back(Event::Battery(79));
+        assert_eq!(h.next_event_timeout(Duration::from_millis(20)).unwrap(), Some(Event::Dial(16)));
+        assert_eq!(h.next_event_timeout(Duration::from_millis(20)).unwrap(), Some(Event::Battery(79)));
     }
 
     #[test]

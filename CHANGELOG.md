@@ -6,8 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- **In-app release notes preview:** the update banner now shows a collapsible **Release notes** section pulled from the GitHub release body (no extra network request).
+
 ### Changed
 - Gave the app icon a transparent background ([#17](https://github.com/sidmax7/QuantumEngine/pull/17), by [@Enadeag](https://github.com/Enadeag)).
+- Added `concurrency` auto-cancellation and `paths-ignore` for `CHANGELOG.md` and `reverse engineer/**` in `.github/workflows/check.yml` to save Actions minutes.
+- Removed the duplicate `quantum_engine_linux.png` from the repo root (identical to `quantum-linux/packaging/assets/logo.png`) and updated `quantum-linux/PRODUCT.md`.
+
+### Fixed
+- Drained stale queued `Event::Dial` notifications after re-reading the Quantum 650 dial position so rapid wheel spins don't trigger redundant `GET` round-trips.
 
 ## [0.5.6] - 2026-12-31
 

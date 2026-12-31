@@ -12,8 +12,10 @@ desktop: KDE Plasma 6 on Arch/CachyOS, Wayland or X11.)
 
 ## Users
 
-People who own a JBL Quantum 810 Wireless and game on Linux (Arch, CachyOS,
-Manjaro), many of whom left Windows and the vendor's QuantumENGINE app behind.
+People who own a JBL Quantum headset (verified on the **Quantum 810 Wireless**
+and **Quantum 650 Wireless**, with reported support on the **350**, **400**,
+**650X**, and **910P**) and game on Linux (Arch, CachyOS, Manjaro), many of
+whom left Windows and the vendor's QuantumENGINE app behind.
 The maintainer is one of them. They expect the headset's features to simply
 work on Linux, without Windows or vendor software.
 
@@ -49,16 +51,21 @@ suggest otherwise.
 - One write at a time: controls lock while a change is pending, until the
   headset confirms it.
 - The headset cannot report its lighting; the app shows what it last applied.
-  Two zones (logo, ring); both earcups always match. Up to MAX_SLOTS colours
-  per zone, 10 known effects, brightness 0–100.
-- The game/chat dial and mic boom are physical and read-only.
+  Up to three zones (logo, ring, notch depending on model); both earcups always
+  match. Up to MAX_SLOTS colours per zone, 7 JBL effects, speed 0–100 and
+  brightness 0–100 (solid colours only).
+- The game/chat dial and mic boom are physical and read-only. On the Quantum
+  650, charging state, microphone mute, automatic power-off, and optional
+  software game/chat mixing are supported too.
 - The EQ runs on the PC (PipeWire) and works with the headset off: on/off, one
-  of 19 profiles, headset tuning Off / JBL stereo / JBL surround. Profiles were
-  extracted by alessandromrc and tested by DefSteam; both are credited in the
-  README and the profile source (not in the window).
-- Updates: daily GitHub check, install via pacman with a password prompt.
-- Not available on this headset over the dongle: spatial sound, auto-off,
-  charging state, volume. Never show controls for them.
+  of 19 profiles, headset tuning Off / JBL stereo / JBL surround (810).
+  Profiles were extracted by alessandromrc and tested by DefSteam; both are
+  credited in the README and the profile source (not in the window).
+- Updates: daily GitHub check, inline release notes preview, install via
+  pacman with a password prompt.
+- On the 810 over the dongle: spatial sound is PC-side (Virtual surround 7.1),
+  and auto-off, charging state, and hardware volume aren't available — don't
+  show controls a model doesn't support.
 - Default window 1100×740 (landscape, two columns), minimum 360×520, resizable; two columns from 840px
   wide.
 

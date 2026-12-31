@@ -37,6 +37,8 @@ pub struct Asset {
 pub struct Release {
     pub version: String,
     pub url: String,
+    /// Release notes (Markdown) from GitHub, shown in the update banner.
+    pub notes: String,
     /// The Arch package for this machine's architecture, if the release has one.
     pub package: Option<Asset>,
     pub checksum: Option<Asset>,
@@ -418,6 +420,7 @@ fn parse_release(json: &str, arch: &str) -> Result<Release, String> {
     Ok(Release {
         version: version.to_owned(),
         url: v["html_url"].as_str().unwrap_or_default().to_owned(),
+        notes: v["body"].as_str().unwrap_or_default().trim().chars().take(8192).collect(),
         package,
         checksum,
     })
@@ -517,6 +520,7 @@ mod tests {
         let json = r#"{
             "tag_name": "v0.3.0",
             "html_url": "https://github.com/sidmax7/QuantumEngine/releases/tag/v0.3.0",
+            "body": "Added:\n- Custom EQ profiles",
             "assets": [
                 { "name": "PKGBUILD", "browser_download_url": "https://x/PKGBUILD" },
                 { "name": "quantumengine-debug-0.3.0-1-x86_64.pkg.tar.zst", "browser_download_url": "https://x/debug" },
@@ -526,6 +530,7 @@ mod tests {
         }"#;
         let r = parse_release(json, "x86_64").unwrap();
         assert_eq!(r.version, "0.3.0");
+        assert_eq!(r.notes, "Added:\n- Custom EQ profiles");
         assert_eq!(r.package.unwrap().url, "https://x/pkg");
         assert_eq!(r.checksum.unwrap().url, "https://x/sum");
 
@@ -545,7 +550,7 @@ mod tests {
     #[test]
     fn install_needs_pacman_and_a_complete_release() {
         let asset = || Some(Asset { name: "p".into(), url: "u".into() });
-        let release = Release { version: "9.9.9".into(), url: String::new(), package: asset(), checksum: asset() };
+        let release = Release { version: "9.9.9".into(), url: String::new(), notes: String::new(), package: asset(), checksum: asset() };
         let mut s = State { available: Some(release), status: String::new(), busy: false, checks_enabled: true, pacman_owned: true };
         assert!(s.can_install());
         s.pacman_owned = false;

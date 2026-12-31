@@ -371,6 +371,10 @@ pub trait Headset {
     #[zbus(property)]
     fn update_url(&self) -> zbus::Result<String>;
 
+    /// The newer release's notes (Markdown), or empty.
+    #[zbus(property)]
+    fn update_notes(&self) -> zbus::Result<String>;
+
     /// Whether [`install_update`](Self::install_update) can install it: this
     /// copy came from the pacman package and the release has one to install.
     #[zbus(property)]

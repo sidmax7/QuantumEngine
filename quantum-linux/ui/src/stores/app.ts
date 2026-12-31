@@ -42,7 +42,7 @@ const EMPTY_STATE: StateDto = {
   surround: { enabled: false, status: "" },
   chatMix: { available: false, enabled: false, status: "" },
   volume: { available: false, percent: 0 },
-  update: { serviceVersion: "", available: "", canInstall: false, status: "", busy: false, checks: true },
+  update: { serviceVersion: "", available: "", notes: "", canInstall: false, status: "", busy: false, checks: true },
   unverified: { id: "", name: "", access: "", inUse: false, allowed: [], model: null },
   model: null,
 };

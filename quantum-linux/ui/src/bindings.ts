@@ -285,6 +285,8 @@ export type UpdateDto = {
 	serviceVersion: string,
 	/**  A newer release's version, or empty. */
 	available: string,
+	/**  The newer release's notes (Markdown), or empty. */
+	notes: string,
 	canInstall: boolean,
 	/**  What the updater is doing or last failed at. */
 	status: string,

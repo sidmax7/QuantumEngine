@@ -206,6 +206,7 @@ function scenarioState(scenario: string): StateDto {
     update: {
       serviceVersion: scenario === "outdated" ? "" : "0.3.0",
       available: scenario === "update" ? "0.3.1" : "",
+      notes: scenario === "update" ? "### Added\n- In-app release notes preview\n\n### Fixed\n- Reduced redundant dial reads" : "",
       canInstall: true,
       status: "",
       busy: false,

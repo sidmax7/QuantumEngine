@@ -190,6 +190,7 @@ fn read(mut all: HashMap<String, OwnedValue>) -> StateDto {
         update: UpdateDto {
             service_version,
             available: get(take("UpdateVersion")),
+            notes: get(take("UpdateNotes")),
             can_install: get(take("UpdateCanInstall")),
             status: get(take("UpdateStatus")),
             busy: get(take("UpdateBusy")),

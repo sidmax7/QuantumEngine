@@ -56,6 +56,10 @@ async function whatsNew() {
       </button>
       <button type="button" class="link-button" @click="whatsNew">What's new</button>
     </div>
+    <details v-if="u.notes" class="notes">
+      <summary>Release notes</summary>
+      <pre class="notes-body">{{ u.notes }}</pre>
+    </details>
   </div>
   <div v-else-if="stale" class="strip quiet" role="status">
     <span class="sub">
@@ -106,5 +110,29 @@ strong {
 
 .primary {
   height: 32px;
+}
+
+.notes {
+  flex: 1 0 100%;
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+
+.notes summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--ink-2);
+  user-select: none;
+}
+
+.notes-body {
+  margin: 8px 0 0;
+  max-height: 200px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font: 12px/1.5 ui-monospace, "JetBrains Mono", monospace;
+  color: var(--ink-2);
 }
 </style>

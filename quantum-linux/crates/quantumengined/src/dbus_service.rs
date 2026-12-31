@@ -436,6 +436,11 @@ impl HeadsetIface {
     }
 
     #[zbus(property)]
+    fn update_notes(&self) -> String {
+        self.updater.state().available.map(|r| r.notes).unwrap_or_default()
+    }
+
+    #[zbus(property)]
     fn update_can_install(&self) -> bool {
         self.updater.state().can_install()
     }
@@ -672,6 +677,7 @@ pub fn serve(
             zbus::block_on(iface.volume_available_changed(emitter)),
             zbus::block_on(iface.update_version_changed(emitter)),
             zbus::block_on(iface.update_url_changed(emitter)),
+            zbus::block_on(iface.update_notes_changed(emitter)),
             zbus::block_on(iface.update_can_install_changed(emitter)),
             zbus::block_on(iface.update_status_changed(emitter)),
             zbus::block_on(iface.update_busy_changed(emitter)),

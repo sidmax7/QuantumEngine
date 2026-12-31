@@ -230,6 +230,8 @@ pub struct UpdateDto {
     pub service_version: String,
     /// A newer release's version, or empty.
     pub available: String,
+    /// The newer release's notes (Markdown), or empty.
+    pub notes: String,
     pub can_install: bool,
     /// What the updater is doing or last failed at.
     pub status: String,
@@ -288,6 +290,7 @@ impl Default for StateDto {
             update: UpdateDto {
                 service_version: String::new(),
                 available: String::new(),
+                notes: String::new(),
                 can_install: false,
                 status: String::new(),
                 busy: false,
