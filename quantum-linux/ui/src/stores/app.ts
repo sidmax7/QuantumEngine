@@ -109,6 +109,8 @@ export const useApp = defineStore("app", () => {
   const draft = ref<LightingDto | null>(null);
   const presets = shallowRef<LightingPresetDto[]>([]);
   const lastSelectedPreset = ref<string | null>(null);
+  /** The preset under the pointer, previewed live in Fig. 1 without changing the draft. */
+  const lightingHover = shallowRef<LightingPresetDto | null>(null);
   const curves = ref<Record<string, number[]>>({});
   const editor = ref<EqEditor | null>(null);
   /** The profile under the pointer in the EQ list, drawn over the curve. */
@@ -337,8 +339,13 @@ export const useApp = defineStore("app", () => {
   }
 
   function selectLightingPreset(preset: LightingPresetDto) {
+    if (pending.value !== null || headset.value.busy) return;
     draft.value = cloneLighting(preset.lighting);
     lastSelectedPreset.value = preset.name;
+    lightingHover.value = null;
+    if (ready.value && lightingDirty.value) {
+      return applyLighting();
+    }
   }
 
   async function saveLightingPreset(original: string, name: string, lighting?: LightingDto): Promise<boolean> {
@@ -386,6 +393,7 @@ export const useApp = defineStore("app", () => {
     draftPreset,
     modifiedUserPreset,
     lastSelectedPreset,
+    lightingHover,
     headset,
     serviceUp,
     ready,

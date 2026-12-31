@@ -3,7 +3,7 @@
 // user's own saved setups. Clicking a preset loads it straight into the draft
 // so Fig. 1 previews it live before anything is written to the headset.
 
-import { computed, nextTick, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref } from "vue";
 import { Check, Pencil, Plus, Trash2, X } from "lucide-vue-next";
 import { useApp } from "../stores/app";
 import type { LightingDto, LightingPresetDto, ZoneDto } from "../bindings";
@@ -20,6 +20,8 @@ const savingNew = ref(false);
 const newName = ref("");
 const newInput = ref<HTMLInputElement | null>(null);
 const busy = ref(false);
+const applying = computed(() => app.pending === "lighting");
+const controlsBusy = computed(() => app.pending !== null || app.headset.busy);
 
 const renaming = ref<string | null>(null);
 const renameValue = ref("");
@@ -65,10 +67,27 @@ function capsuleBackground(zone: ZoneDto): string {
   return `linear-gradient(90deg, ${c.join(", ")})`;
 }
 
-function cardState(p: LightingPresetDto): "applied" | "draft" | "idle" {
+function cardState(p: LightingPresetDto): "applied" | "draft" | "pending" | "idle" {
+  if (applying.value && app.lastSelectedPreset === p.name) return "pending";
   if (app.draftPreset?.name === p.name && app.lightingDirty) return "draft";
   if (app.appliedPreset?.name === p.name) return "applied";
   return "idle";
+}
+
+function cardTitle(p: LightingPresetDto): string {
+  const s = cardState(p);
+  if (s === "pending") return `Applying ${p.name}…`;
+  if (s === "applied") return `${p.name} (applied)`;
+  return app.ready ? `Hover to preview, click to apply ${p.name}` : `Hover to preview, click to select ${p.name}`;
+}
+
+function onHover(p: LightingPresetDto) {
+  if (renaming.value || deleting.value) return;
+  app.lightingHover = p;
+}
+
+function clearHover() {
+  app.lightingHover = null;
 }
 
 function isSelected(p: LightingPresetDto): boolean {
@@ -155,8 +174,10 @@ async function confirmDelete(p: LightingPresetDto) {
 
 function select(p: LightingPresetDto) {
   deleting.value = null;
-  app.selectLightingPreset(p);
+  void app.selectLightingPreset(p);
 }
+
+onBeforeUnmount(clearHover);
 </script>
 
 <template>
@@ -165,6 +186,14 @@ function select(p: LightingPresetDto) {
       <h3>Presets</h3>
       <span class="reading">{{ reading }}</span>
     </div>
+
+    <p class="hint">
+      {{
+        app.ready
+          ? "Hover a preset to preview it in the figure. Click to apply it to the headset."
+          : "Hover a preset to preview it in the figure. Switch the headset on to apply."
+      }}
+    </p>
 
     <div class="toolbar">
       <button
@@ -227,7 +256,7 @@ function select(p: LightingPresetDto) {
 
     <div v-if="userPresets.length" class="group">
       <h4>Yours</h4>
-      <div class="grid" role="radiogroup" aria-label="Your lighting presets">
+      <div class="grid" role="radiogroup" aria-label="Your lighting presets" @mouseleave="clearHover">
         <div
           v-for="p in userPresets"
           :key="p.name"
@@ -268,7 +297,11 @@ function select(p: LightingPresetDto) {
               role="radio"
               class="card"
               :aria-checked="isSelected(p)"
-              :title="cardState(p) === 'draft' ? `${p.name} (previewing in figure)` : cardState(p) === 'applied' ? `${p.name} (applied)` : `Preview ${p.name}`"
+              :disabled="controlsBusy"
+              :title="cardTitle(p)"
+              @mouseenter="onHover(p)"
+              @focus="onHover(p)"
+              @blur="clearHover"
               @click="select(p)"
             >
               <span class="badge" :class="{ 'logo-only': !hasRing }" aria-hidden="true">
@@ -320,11 +353,8 @@ function select(p: LightingPresetDto) {
     </div>
 
     <div class="group">
-      <div class="group-head">
-        <h4>Starters</h4>
-        <span v-if="!userPresets.length" class="hint-inline">Pick one to preview in the figure.</span>
-      </div>
-      <div class="grid" role="radiogroup" aria-label="Starter lighting presets">
+      <h4>Starters</h4>
+      <div class="grid" role="radiogroup" aria-label="Starter lighting presets" @mouseleave="clearHover">
         <div
           v-for="p in builtinPresets"
           :key="p.name"
@@ -336,7 +366,11 @@ function select(p: LightingPresetDto) {
             role="radio"
             class="card"
             :aria-checked="isSelected(p)"
-            :title="cardState(p) === 'draft' ? `${p.name} (previewing in figure)` : cardState(p) === 'applied' ? `${p.name} (applied)` : `Preview ${p.name}`"
+            :disabled="controlsBusy"
+            :title="cardTitle(p)"
+            @mouseenter="onHover(p)"
+            @focus="onHover(p)"
+            @blur="clearHover"
             @click="select(p)"
           >
             <span class="badge" :class="{ 'logo-only': !hasRing }" aria-hidden="true">
@@ -397,6 +431,13 @@ h3 {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.hint {
+  margin: -6px 0 0;
+  font-size: 12px;
+  color: var(--ink-3);
+  text-wrap: pretty;
 }
 
 .toolbar {
@@ -485,22 +526,10 @@ h3 {
   gap: 6px;
 }
 
-.group-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-}
-
 h4 {
   margin: 0;
   font-size: 12px;
   font-weight: 500;
-  color: var(--ink-3);
-}
-
-.hint-inline {
-  font-size: 12px;
   color: var(--ink-3);
 }
 
@@ -532,7 +561,8 @@ h4 {
   border-color: var(--ink-2);
 }
 
-.card-wrap.draft {
+.card-wrap.draft,
+.card-wrap.pending {
   border-style: dashed;
   border-color: var(--violet);
   background: var(--violet-soft);
@@ -645,6 +675,20 @@ h4 {
 
 .state-dot.draft {
   background: var(--violet);
+}
+
+.state-dot.pending {
+  background: var(--violet);
+  animation: preset-pulse 900ms ease-in-out infinite alternate;
+}
+
+@keyframes preset-pulse {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 .card-actions {

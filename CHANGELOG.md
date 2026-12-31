@@ -6,8 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-31
+
 ### Added
-- **Saved lighting presets:** five starter presets (*Violet pulse*, *Ice wave*, *Warm amber*, *Soft white*, *Neon drift*) plus user-saved presets stored in `$XDG_CONFIG_HOME/quantumengine/lighting_presets.json`. Cards show miniature earcup zone previews matching the active model's zones, click to preview live in Fig. 1, and support inline save, one-click update when editing a saved preset, rename, and delete with inline confirmation.
+- **Saved lighting presets:** five starter presets (*Violet pulse*, *Ice wave*, *Warm amber*, *Soft white*, *Neon drift*) plus user-saved presets stored in `$XDG_CONFIG_HOME/quantumengine/lighting_presets.json`. Cards show miniature earcup zone previews matching the active model's zones, hover to preview live in Fig. 1, single-click to apply immediately when connected (or select as a draft when off), and support inline save, one-click update when editing a saved preset, rename, and delete with inline confirmation.
 - **Notch light in Fig. 1:** headsets that list the `notch` zone (Quantum 910/910P/910X/One) now render the bottom earcup notch LED and animation in the figure, while 1- and 2-zone models leave it hidden.
 - **In-app release notes preview:** the update banner now shows a collapsible **Release notes** section pulled from the GitHub release body (no extra network request).
 
@@ -145,7 +147,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 - Initial QuantumEngine release with rebrand, application icons, desktop entry, and Arch `PKGBUILD` packaging.
 
-[Unreleased]: https://github.com/sidmax7/QuantumEngine/compare/v0.5.6...HEAD
+[Unreleased]: https://github.com/sidmax7/QuantumEngine/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/sidmax7/QuantumEngine/compare/v0.5.6...v0.6.0
 [0.5.6]: https://github.com/sidmax7/QuantumEngine/compare/v0.5.2...v0.5.6
 [0.5.2]: https://github.com/sidmax7/QuantumEngine/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/sidmax7/QuantumEngine/compare/v0.5.0...v0.5.1

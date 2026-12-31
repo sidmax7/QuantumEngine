@@ -1,6 +1,6 @@
 # Maintainer: sidmax
 pkgname=quantumengine
-pkgver=0.5.6
+pkgver=0.6.0
 pkgrel=1
 pkgdesc="Control JBL Quantum 810 and 650 Wireless headsets: ANC, sidetone, lighting, EQ, virtual surround (GUI, tray, Plasma widget, CLI)"
 arch=('x86_64' 'aarch64')

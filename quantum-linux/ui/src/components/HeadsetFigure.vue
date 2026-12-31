@@ -16,9 +16,11 @@ const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").ma
 
 const ready = computed(() => app.ready);
 const h = computed(() => app.headset);
-const lit = computed(() => ready.value && h.value.lightsOn);
-const draft = computed(() => app.draft);
+const hoverPreset = computed(() => app.lightingHover);
+const lit = computed(() => ready.value && (h.value.lightsOn || hoverPreset.value !== null));
+const draft = computed(() => hoverPreset.value?.lighting ?? app.draft);
 const hasNotch = computed(() => app.activeZones.includes("notch"));
+const previewing = computed(() => app.lightingDirty || hoverPreset.value !== null);
 
 const ANC_LABELS: Record<string, string> = { off: "Off", on: "ANC", talkthru: "TalkThru" };
 
@@ -38,6 +40,7 @@ const eqReading = computed(() => {
 const lightsReading = computed(() => {
   if (!app.hasLights) return "None";
   if (!ready.value) return "—";
+  if (hoverPreset.value) return `Preview · ${hoverPreset.value.name}`;
   if (!h.value.lightsOn) return "Off";
   if (app.draftPreset) return `On · ${app.draftPreset.name}`;
   const effect = app.info.effects.find((e) => e.id === draft.value?.ring.effect);
@@ -108,7 +111,7 @@ const CY = 170;
 </script>
 
 <template>
-  <figure class="figure" :class="{ offline: !ready, dirty: app.lightingDirty }">
+  <figure class="figure" :class="{ offline: !ready, dirty: previewing }">
     <div class="plate">
       <div class="stage">
       <svg viewBox="0 0 400 300" class="drawing" aria-hidden="true">
