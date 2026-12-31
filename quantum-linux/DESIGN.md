@@ -155,7 +155,7 @@ The world rejects the vendor-app sidebar with a product render and neon cards. I
 A near-monochrome drafting palette: cool graphite surfaces, warm off-white ink in three strengths, one violet for attention and one red for trouble.
 
 ### Primary
-- **Logo Violet** (`violet`): the attention colour, borrowed from the app icon's neon "Q" ring. It draws the focus outline (2px, 2px offset), the active leader line and anchor halo on Fig. 1, the ring on the active part key, the pending sweep under a segmented option, the ring on a pending switch knob, the pending profile mark, the EQ preview curve and the "Lighting preview, not applied yet" caption. **Violet Wash** (`violet-soft`) is the hover and active fill behind a callout or EQ profile row, and the text selection colour.
+- **Logo Violet** (`violet`): the attention colour, borrowed from the app icon's "Q" outline. It draws the focus outline (2px, 2px offset), the active leader line and anchor halo on Fig. 1, the ring on the active part key, the pending sweep under a segmented option, the ring on a pending switch knob, the pending profile mark, the EQ preview curve and the "Lighting preview, not applied yet" caption. **Violet Wash** (`violet-soft`) is the hover and active fill behind a callout or EQ profile row, and the text selection colour.
 
 ### Secondary
 - **Signal Coral** (`alert`): failures and a battery at 15% or less. It colours the battery figure and label when low, inline error lines with their alert icon, the toast icon and the mic-muted slash on Fig. 1. It has no other use.
