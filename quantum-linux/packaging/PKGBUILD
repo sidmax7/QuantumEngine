@@ -75,6 +75,6 @@ package() {
   install -Dm644 udev/70-jbl-quantum.rules -t "$pkgdir/usr/lib/udev/rules.d/"
   # Stops the Quantum 650's mute from toggling the desktop's over and over.
   install -Dm644 udev/70-jbl-quantum.hwdb -t "$pkgdir/usr/lib/udev/hwdb.d/"
-  install -Dm644 README.md -t "$pkgdir/usr/share/doc/$pkgname/"
+  install -Dm644 README.md ../CHANGELOG.md -t "$pkgdir/usr/share/doc/$pkgname/"
   install -Dm644 LICENSE-MIT LICENSE-APACHE -t "$pkgdir/usr/share/licenses/$pkgname/"
 }

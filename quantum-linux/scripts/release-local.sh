@@ -61,8 +61,25 @@ if $build_only; then
     exit 0
 fi
 
-gh release create "$tag" \
-    --title "QuantumEngine $version" \
-    --generate-notes \
-    "$out"/*.pkg.tar.zst "$out"/*.pkg.tar.zst.sha256 "$out/PKGBUILD"
+notes_file="$out/release-notes.md"
+if [ -f ../CHANGELOG.md ]; then
+    awk -v ver="$version" '
+        index($0, "## [" ver "]") == 1 { found = 1; next }
+        found && /^## \[/ { exit }
+        found && /^\[[^]]+\]: / { exit }
+        found { print }
+    ' ../CHANGELOG.md > "$notes_file"
+fi
+
+if [ -s "$notes_file" ] && grep -q '[^[:space:]]' "$notes_file"; then
+    gh release create "$tag" \
+        --title "QuantumEngine $version" \
+        --notes-file "$notes_file" \
+        "$out"/*.pkg.tar.zst "$out"/*.pkg.tar.zst.sha256 "$out/PKGBUILD"
+else
+    gh release create "$tag" \
+        --title "QuantumEngine $version" \
+        --generate-notes \
+        "$out"/*.pkg.tar.zst "$out"/*.pkg.tar.zst.sha256 "$out/PKGBUILD"
+fi
 echo "Published $tag."

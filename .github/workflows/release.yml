@@ -59,9 +59,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          version="${GITHUB_REF_NAME#v}"
+          notes_file=/tmp/release-notes.md
+          notes_args=(--generate-notes)
+          if [ -f CHANGELOG.md ]; then
+            awk -v ver="$version" '
+              index($0, "## [" ver "]") == 1 { found = 1; next }
+              found && /^## \[/ { exit }
+              found && /^\[[^]]+\]: / { exit }
+              found { print }
+            ' CHANGELOG.md > "$notes_file"
+            if grep -q '[^[:space:]]' "$notes_file"; then
+              notes_args=(--notes-file "$notes_file")
+            fi
+          fi
           cd /home/builder/pkg
           gh release create "$GITHUB_REF_NAME" \
             --repo "$GITHUB_REPOSITORY" \
-            --title "QuantumEngine ${GITHUB_REF_NAME#v}" \
-            --generate-notes \
+            --title "QuantumEngine $version" \
+            "${notes_args[@]}" \
             ./*.pkg.tar.zst ./*.pkg.tar.zst.sha256 PKGBUILD
