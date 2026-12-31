@@ -6,7 +6,7 @@
 import { defineStore } from "pinia";
 import { computed, ref, shallowRef } from "vue";
 import { api, type Band, type Info } from "../api";
-import type { LightingDto, StateDto, ZoneDto } from "../bindings";
+import type { LightingDto, LightingPresetDto, StateDto, ZoneDto } from "../bindings";
 
 export type Section = "sound" | "lights" | "eq" | "device";
 export type ZoneName = "logo" | "ring" | "notch";
@@ -89,6 +89,14 @@ function sameZone(a: ZoneDto, b: ZoneDto): boolean {
   );
 }
 
+function zoneOf(l: LightingDto, zone: ZoneName): ZoneDto {
+  return zone === "notch" ? (l.notch ?? DEFAULT_ZONE) : l[zone];
+}
+
+function sameLighting(a: LightingDto, b: LightingDto, zones: ZoneName[]): boolean {
+  return zones.every((z) => sameZone(zoneOf(a, z), zoneOf(b, z)));
+}
+
 export const useApp = defineStore("app", () => {
   const state = shallowRef<StateDto>(EMPTY_STATE);
   const info = shallowRef<Info>({ version: "", effects: [], maxColours: 10, eqFrequencies: [], eqMaxBands: 18 });
@@ -99,6 +107,8 @@ export const useApp = defineStore("app", () => {
   /** The lighting last applied from this window, and the one being edited. */
   const applied = shallowRef<LightingDto | null>(null);
   const draft = ref<LightingDto | null>(null);
+  const presets = shallowRef<LightingPresetDto[]>([]);
+  const lastSelectedPreset = ref<string | null>(null);
   const curves = ref<Record<string, number[]>>({});
   const editor = ref<EqEditor | null>(null);
   /** The profile under the pointer in the EQ list, drawn over the curve. */
@@ -126,20 +136,39 @@ export const useApp = defineStore("app", () => {
   const hasNoiseControl = computed(() => !wired.value && !lacks("anc"));
   /** Some models have no lights at all: neither on/off nor effects. */
   const hasLights = computed(() => !lacks("lights") && !lacks("lighting"));
+  /** The lighting zones this model has; defaults to Ring + Logo if unlisted. */
+  const activeZones = computed<ZoneName[]>(() => {
+    const m = state.value.model ?? state.value.unverified.model;
+    const listed = m?.zones.filter((z): z is ZoneName => z === "logo" || z === "ring" || z === "notch") ?? [];
+    return listed.length ? listed : ["ring", "logo"];
+  });
   /** Headset controls take one change at a time. */
   const locked = computed(() => !ready.value || pending.value !== null || headset.value.busy);
   const lightingDirty = computed(() => {
     const a = applied.value;
     const d = draft.value;
-    return (
-      !!a &&
-      !!d &&
-      !(
-        sameZone(a.logo, d.logo) &&
-        sameZone(a.ring, d.ring) &&
-        sameZone(a.notch ?? DEFAULT_ZONE, d.notch ?? DEFAULT_ZONE)
-      )
-    );
+    return !!a && !!d && !sameLighting(a, d, activeZones.value);
+  });
+  /** Preset matching the last-applied lighting, if any. */
+  const appliedPreset = computed(() => {
+    const a = applied.value;
+    if (!a) return null;
+    return presets.value.find((p) => sameLighting(p.lighting, a, activeZones.value)) ?? null;
+  });
+  /** Preset matching the current draft exactly, if any. */
+  const draftPreset = computed(() => {
+    const d = draft.value;
+    if (!d) return null;
+    return presets.value.find((p) => sameLighting(p.lighting, d, activeZones.value)) ?? null;
+  });
+  /** A user preset that was selected and then tweaked in the draft. */
+  const modifiedUserPreset = computed(() => {
+    const name = lastSelectedPreset.value;
+    const d = draft.value;
+    if (!name || !d) return null;
+    const found = presets.value.find((p) => !p.builtin && p.name === name);
+    if (!found) return null;
+    return sameLighting(found.lighting, d, activeZones.value) ? null : found;
   });
 
   let toastId = 0;
@@ -171,9 +200,11 @@ export const useApp = defineStore("app", () => {
       state.value = event.payload;
     });
     state.value = await api.state();
-    const lighting = await api.lighting();
+    const [lighting, loadedPresets] = await Promise.all([api.lighting(), api.lightingPresets()]);
+    presets.value = loadedPresets;
     applied.value = lighting;
     draft.value = cloneLighting(lighting);
+    lastSelectedPreset.value = loadedPresets.find((p) => sameLighting(p.lighting, lighting, activeZones.value))?.name ?? null;
     // Dev server only: `&probe` runs the unverified-model check, for screenshots.
     if (import.meta.env.DEV && new URLSearchParams(location.search).has("probe")) {
       void probeUnverified();
@@ -300,7 +331,45 @@ export const useApp = defineStore("app", () => {
   }
 
   function revertLighting() {
-    if (applied.value) draft.value = cloneLighting(applied.value);
+    if (!applied.value) return;
+    draft.value = cloneLighting(applied.value);
+    lastSelectedPreset.value = appliedPreset.value?.name ?? null;
+  }
+
+  function selectLightingPreset(preset: LightingPresetDto) {
+    draft.value = cloneLighting(preset.lighting);
+    lastSelectedPreset.value = preset.name;
+  }
+
+  async function saveLightingPreset(original: string, name: string, lighting?: LightingDto): Promise<boolean> {
+    const target = lighting ?? draft.value;
+    if (!target) return false;
+    try {
+      const updated = await api.saveLightingPreset(original, name, cloneLighting(target));
+      presets.value = updated;
+      const saved = updated.find((p) => !p.builtin && p.name.toLowerCase() === name.trim().toLowerCase());
+      if (saved && (!original || lastSelectedPreset.value === original)) {
+        lastSelectedPreset.value = saved.name;
+      }
+      return true;
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e));
+      return false;
+    }
+  }
+
+  async function deleteLightingPreset(name: string): Promise<boolean> {
+    try {
+      const updated = await api.deleteLightingPreset(name);
+      presets.value = updated;
+      if (lastSelectedPreset.value === name) {
+        lastSelectedPreset.value = draftPreset.value?.name ?? null;
+      }
+      return true;
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e));
+      return false;
+    }
   }
 
   return {
@@ -311,6 +380,12 @@ export const useApp = defineStore("app", () => {
     toasts,
     applied,
     draft,
+    presets,
+    activeZones,
+    appliedPreset,
+    draftPreset,
+    modifiedUserPreset,
+    lastSelectedPreset,
     headset,
     serviceUp,
     ready,
@@ -356,5 +431,8 @@ export const useApp = defineStore("app", () => {
     restartService,
     applyLighting,
     revertLighting,
+    selectLightingPreset,
+    saveLightingPreset,
+    deleteLightingPreset,
   };
 });

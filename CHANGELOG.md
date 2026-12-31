@@ -7,7 +7,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- **Saved lighting presets:** five starter presets (*Violet pulse*, *Ice wave*, *Warm amber*, *Soft white*, *Neon drift*) plus user-saved presets stored in `$XDG_CONFIG_HOME/quantumengine/lighting_presets.json`. Cards show miniature earcup zone previews matching the active model's zones, click to preview live in Fig. 1, and support inline save, one-click update when editing a saved preset, rename, and delete with inline confirmation.
+- **Notch light in Fig. 1:** headsets that list the `notch` zone (Quantum 910/910P/910X/One) now render the bottom earcup notch LED and animation in the figure, while 1- and 2-zone models leave it hidden.
 - **In-app release notes preview:** the update banner now shows a collapsible **Release notes** section pulled from the GitHub release body (no extra network request).
+
+### Changed
+- The **Lights** callout on Fig. 1 now shows the active/draft preset name (e.g. `On · Ice wave`) when it matches a preset, falling back to the effect name for custom setups.
 
 ### Changed
 - Gave the app icon a transparent background ([#17](https://github.com/sidmax7/QuantumEngine/pull/17), by [@Enadeag](https://github.com/Enadeag)).

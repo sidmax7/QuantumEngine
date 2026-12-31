@@ -327,6 +327,15 @@ pub struct LightingDto {
     pub notch: ZoneDto,
 }
 
+/// A named lighting preset, either built in or saved by the user.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LightingPresetDto {
+    pub name: String,
+    pub builtin: bool,
+    pub lighting: LightingDto,
+}
+
 impl ZoneDto {
     pub fn default_zone() -> Self {
         Self { brightness: 100, speed: 50, colours: vec!["#8a3cff".into()], effect: 0 }

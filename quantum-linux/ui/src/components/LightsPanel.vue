@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { useApp } from "../stores/app";
+import LightingPresets from "./LightingPresets.vue";
 import PanelField from "./PanelField.vue";
 import ToggleSwitch from "./ToggleSwitch.vue";
 import ZoneEditor from "./ZoneEditor.vue";
@@ -32,6 +33,8 @@ const zones = computed(() => {
         />
       </template>
     </PanelField>
+
+    <LightingPresets />
 
     <div class="zones">
       <ZoneEditor v-if="zones.includes('ring')" zone="ring" title="Ring" />

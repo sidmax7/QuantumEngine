@@ -18,6 +18,7 @@ const ready = computed(() => app.ready);
 const h = computed(() => app.headset);
 const lit = computed(() => ready.value && h.value.lightsOn);
 const draft = computed(() => app.draft);
+const hasNotch = computed(() => app.activeZones.includes("notch"));
 
 const ANC_LABELS: Record<string, string> = { off: "Off", on: "ANC", talkthru: "TalkThru" };
 
@@ -38,6 +39,7 @@ const lightsReading = computed(() => {
   if (!app.hasLights) return "None";
   if (!ready.value) return "—";
   if (!h.value.lightsOn) return "Off";
+  if (app.draftPreset) return `On · ${app.draftPreset.name}`;
   const effect = app.info.effects.find((e) => e.id === draft.value?.ring.effect);
   return effect ? `On · ${effect.label}` : "On";
 });
@@ -73,7 +75,7 @@ const WAVE = 2;
 const GLITCH = 3;
 
 /** How the figure animates an effect. A sketch of it, not a recording. */
-function motion(zone: ZoneDto, which: "logo" | "ring"): Motion {
+function motion(zone: ZoneDto, which: "logo" | "ring" | "notch"): Motion {
   if (reducedMotion) return "steady";
   const several = zone.colours.length > 1;
   switch (zone.effect) {
@@ -310,6 +312,63 @@ const CY = 170;
             </rect>
           </template>
           <rect v-else class="logo unlit" :x="cup.cx - 13" :y="CY - 3.5" width="26" height="7" rx="3.5" />
+
+          <template v-if="hasNotch">
+            <template v-if="lit && draft?.notch">
+              <rect
+                class="notch-glow"
+                :x="cup.cx - 8"
+                :y="CY + 55"
+                width="16"
+                height="6"
+                rx="3"
+                filter="url(#glow)"
+                :fill="draft.notch.colours[0]"
+                :opacity="glowOpacity(draft.notch)"
+              />
+              <rect
+                class="notch"
+                :x="cup.cx - 7"
+                :y="CY + 56.5"
+                width="14"
+                height="3.5"
+                rx="1.75"
+                :fill="draft.notch.colours[0]"
+              >
+                <animate
+                  v-if="motion(draft.notch, 'notch') === 'fade'"
+                  attributeName="fill"
+                  :values="cycle(draft.notch)"
+                  :dur="`${draft.notch.colours.length * 1.6}s`"
+                  repeatCount="indefinite"
+                />
+                <animate
+                  v-else-if="motion(draft.notch, 'notch') === 'step'"
+                  attributeName="fill"
+                  :values="cycle(draft.notch)"
+                  :dur="`${draft.notch.colours.length * 0.6}s`"
+                  calcMode="discrete"
+                  repeatCount="indefinite"
+                />
+                <animate
+                  v-else-if="motion(draft.notch, 'notch') === 'spectrum'"
+                  attributeName="fill"
+                  :values="SPECTRUM"
+                  dur="4s"
+                  repeatCount="indefinite"
+                />
+                <animate
+                  v-if="motion(draft.notch, 'notch') === 'blink'"
+                  attributeName="opacity"
+                  values="1;0.12"
+                  dur="0.4s"
+                  calcMode="discrete"
+                  repeatCount="indefinite"
+                />
+              </rect>
+            </template>
+            <rect v-else class="notch unlit" :x="cup.cx - 7" :y="CY + 56.5" width="14" height="3.5" rx="1.75" />
+          </template>
         </g>
 
         <!-- Controls on the cups -->
@@ -538,7 +597,8 @@ const CY = 170;
   stroke-width: 0.7;
 }
 
-.logo.unlit {
+.logo.unlit,
+.notch.unlit {
   fill: #2b2f36;
 }
 
@@ -729,6 +789,13 @@ button.callout:disabled:hover {
   transform: translateY(-100%);
   align-items: flex-end;
   text-align: right;
+  max-width: 48%;
+}
+
+.tr .reading {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .bm {

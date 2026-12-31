@@ -2,7 +2,7 @@
 // (`npm run dev`, then open http://localhost:1420/?scenario=ready). Only
 // loaded by the dev server outside Tauri; see main.ts. The data is made up.
 //
-// Scenarios: ready, q650, custom, update, outdated, low, off, nodongle, noaccess, down,
+// Scenarios: ready, q650, q910p, custom, update, outdated, low, off, nodongle, noaccess, down,
 // unverified, unverifiedAccess, unverifiedUse, unverifiedMic.
 // `&editor` opens the EQ profile editor on the selected profile.
 // Add `&section=lights|eq|device` to open another section.
@@ -11,7 +11,7 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
 import type {
   FeatureDto,
-  ModelDto, InfoDto, LightingDto, StateDto } from "./bindings";
+  ModelDto, InfoDto, LightingDto, LightingPresetDto, StateDto } from "./bindings";
 
 const PROFILES = [
   "Flat", "Bass Boost", "Cinematic", "FPS", "MOBA", "RPG", "Apex Legends", "CS2", "Dota 2",
@@ -72,6 +72,23 @@ const Q810: ModelDto = {
   zones: ["logo", "ring"],
   eqTuning: true,
   features: features(Object.fromEntries(FEATURES.map(([id]) => [id, ["verified", "", "tested by the project"]]))),
+};
+const Q910P: ModelDto = {
+  id: "0ecb:20a2",
+  name: "JBL Quantum 910P Wireless",
+  family: "Wireless flagship",
+  kind: "headset",
+  verified: false,
+  zones: ["logo", "ring", "notch"],
+  eqTuning: false,
+  features: features({
+    reads: ["reported", "", "issue #11"],
+    anc: ["reported", "", "issue #11"],
+    sidetone: ["reported", "", "issue #11"],
+    lights: ["reported", "", "issue #11"],
+    lighting: ["reported", "Three zones: ring, logo and notch.", "issue #11"],
+    eq: ["reported", "", "issue #11"],
+  }),
 };
 const Q650: ModelDto = {
   id: "0ecb:2125",
@@ -140,6 +157,8 @@ function scenarioState(scenario: string): StateDto {
   const wired = scenario === "unverifiedWired";
   // `q650`: no noise control or lights, but mic mute, auto-off and charging.
   const q650 = scenario === "q650";
+  // `q910p`: three lighting zones (ring, logo and notch).
+  const q910p = scenario === "q910p";
   const using = scenario === "unverifiedUse" || wired;
   const ready = !["off", "nodongle", "noaccess", "down"].includes(scenario) && (!unverified || using);
   return {
@@ -202,7 +221,7 @@ function scenarioState(scenario: string): StateDto {
               model: wired ? Q400 : Q800,
             }
           : { id: "", name: "", access: "", inUse: false, allowed: [], model: null },
-    model: ready ? (wired ? Q400 : using ? Q800 : q650 ? Q650 : Q810) : null,
+    model: ready ? (wired ? Q400 : using ? Q800 : q650 ? Q650 : q910p ? Q910P : Q810) : null,
     update: {
       serviceVersion: scenario === "outdated" ? "" : "0.3.0",
       available: scenario === "update" ? "0.3.1" : "",
@@ -222,6 +241,58 @@ export function installMock(scenario: string) {
     logo: { brightness: 100, speed: 50, colours: ["#ffffff"], effect: 0 },
     notch: { brightness: 100, speed: 50, colours: ["#8a3cff"], effect: 0 },
   };
+  let presets: LightingPresetDto[] = [
+    {
+      name: "Violet pulse",
+      builtin: true,
+      lighting: {
+        ring: { brightness: 100, speed: 50, colours: ["#8a3cff", "#5a20c8"], effect: 0 },
+        logo: { brightness: 100, speed: 50, colours: ["#a46bff"], effect: 0 },
+        notch: { brightness: 100, speed: 50, colours: ["#8a3cff"], effect: 0 },
+      },
+    },
+    {
+      name: "Ice wave",
+      builtin: true,
+      lighting: {
+        ring: { brightness: 100, speed: 50, colours: ["#2fb7ff", "#8a3cff"], effect: 4 },
+        logo: { brightness: 90, speed: 50, colours: ["#d8f3ff"], effect: 1 },
+        notch: { brightness: 100, speed: 50, colours: ["#2fb7ff"], effect: 2 },
+      },
+    },
+    {
+      name: "Warm amber",
+      builtin: true,
+      lighting: {
+        ring: { brightness: 100, speed: 25, colours: ["#ff8c32", "#ff5226"], effect: 0 },
+        logo: { brightness: 80, speed: 50, colours: ["#ffd2a1"], effect: 1 },
+        notch: { brightness: 80, speed: 50, colours: ["#ff8c32"], effect: 1 },
+      },
+    },
+    {
+      name: "Soft white",
+      builtin: true,
+      lighting: {
+        ring: { brightness: 60, speed: 50, colours: ["#ece8e1"], effect: 1 },
+        logo: { brightness: 45, speed: 50, colours: ["#ece8e1"], effect: 1 },
+        notch: { brightness: 45, speed: 50, colours: ["#ece8e1"], effect: 1 },
+      },
+    },
+    {
+      name: "Neon drift",
+      builtin: true,
+      lighting: {
+        ring: { brightness: 100, speed: 75, colours: ["#ff4d6d", "#a46bff", "#2fb7ff"], effect: 2 },
+        logo: { brightness: 100, speed: 50, colours: ["#ff4d6d", "#2fb7ff"], effect: 0 },
+        notch: { brightness: 100, speed: 50, colours: ["#a46bff"], effect: 0 },
+      },
+    },
+    {
+      name: "Desk glow",
+      builtin: false,
+      lighting: structuredClone(lighting),
+    },
+  ];
   const info: InfoDto = {
     version: "0.3.0",
     effects: (
@@ -298,6 +369,36 @@ export function installMock(scenario: string) {
           await change((s) => (s.headset.lightsOn = true), 900);
           lighting = a.lighting as LightingDto;
           return null;
+        case "lighting_presets":
+          return presets;
+        case "save_lighting_preset": {
+          const original = ((a.original as string) ?? "").trim();
+          const name = ((a.name as string) ?? "").trim();
+          const nextLighting = structuredClone(a.lighting as LightingDto);
+          if (!name) throw new Error("Enter a name for the preset.");
+          if (presets.some((p) => p.builtin && p.name.toLowerCase() === name.toLowerCase())) {
+            throw new Error(`“${name}” is a built-in preset name. Pick another name.`);
+          }
+          if (original) {
+            const idx = presets.findIndex((p) => !p.builtin && p.name.toLowerCase() === original.toLowerCase());
+            if (idx < 0) throw new Error(`Preset “${original}” wasn't found.`);
+            if (presets.some((p, i) => i !== idx && p.name.toLowerCase() === name.toLowerCase())) {
+              throw new Error(`A preset named “${name}” already exists.`);
+            }
+            presets = presets.map((p, i) => (i === idx ? { name, builtin: false, lighting: nextLighting } : p));
+          } else {
+            if (presets.some((p) => p.name.toLowerCase() === name.toLowerCase())) {
+              throw new Error(`A preset named “${name}” already exists.`);
+            }
+            presets = [...presets, { name, builtin: false, lighting: nextLighting }];
+          }
+          return presets;
+        }
+        case "delete_lighting_preset": {
+          const name = ((a.name as string) ?? "").trim();
+          presets = presets.filter((p) => p.builtin || p.name.toLowerCase() !== name.toLowerCase());
+          return presets;
+        }
         case "set_eq_enabled":
           await change((s) => (s.eq.enabled = a.enabled as boolean), 200);
           return a.enabled;

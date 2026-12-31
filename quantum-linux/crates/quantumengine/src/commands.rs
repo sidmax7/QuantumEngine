@@ -2,7 +2,7 @@
 //! run off the main thread: the headset setters wait for the headset to
 //! confirm, which can take a couple of seconds.
 
-use crate::dto::{BandDto, EffectDto, InfoDto, LightingDto, StateDto};
+use crate::dto::{BandDto, EffectDto, InfoDto, LightingDto, LightingPresetDto, StateDto};
 use crate::lighting;
 use crate::service::Link;
 use jbl_quantum::{Effect, Zone, MAX_SLOTS};
@@ -133,6 +133,32 @@ pub async fn apply_lighting(link: Shared<'_>, lighting: LightingDto) -> Result<(
     // was asked for.
     lighting::save(&lighting)?;
     with_proxy(&link, move |p| p.set_lighting(zones)).await
+}
+
+/// Built-in and user-saved lighting presets.
+#[tauri::command]
+#[specta::specta]
+pub fn lighting_presets() -> Vec<LightingPresetDto> {
+    lighting::load_presets()
+}
+
+/// Creates, updates or renames a user lighting preset. Pass an empty
+/// `original` to create a new preset. Returns the updated preset list.
+#[tauri::command]
+#[specta::specta]
+pub fn save_lighting_preset(
+    original: String,
+    name: String,
+    lighting: LightingDto,
+) -> Result<Vec<LightingPresetDto>> {
+    lighting::save_preset(&original, &name, lighting)
+}
+
+/// Deletes a user lighting preset and returns the updated preset list.
+#[tauri::command]
+#[specta::specta]
+pub fn delete_lighting_preset(name: String) -> Result<Vec<LightingPresetDto>> {
+    lighting::delete_preset(&name)
 }
 
 #[tauri::command]

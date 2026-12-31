@@ -1,7 +1,7 @@
 // Thin layer over the generated bindings: a failed command throws an Error
 // carrying the service's message, instead of returning a `{ status }`.
 
-import { commands, events, type InfoDto, type LightingDto } from "./bindings";
+import { commands, events, type InfoDto, type LightingDto, type LightingPresetDto } from "./bindings";
 
 /** `InfoDto` with its numbers non-null (Rust sends NaN as null; there is none). */
 export type Info = Omit<InfoDto, "eqFrequencies"> & { eqFrequencies: number[] };
@@ -29,6 +29,10 @@ export const api = {
   setLights: (on: boolean) => unwrap(commands.setLights(on)),
   lighting: () => commands.lighting(),
   applyLighting: (lighting: LightingDto) => unwrap(commands.applyLighting(lighting)),
+  lightingPresets: (): Promise<LightingPresetDto[]> => commands.lightingPresets(),
+  saveLightingPreset: (original: string, name: string, lighting: LightingDto) =>
+    unwrap(commands.saveLightingPreset(original, name, lighting)),
+  deleteLightingPreset: (name: string) => unwrap(commands.deleteLightingPreset(name)),
   setEqEnabled: (on: boolean) => unwrap(commands.setEqEnabled(on)),
   setEqProfile: (name: string) => unwrap(commands.setEqProfile(name)),
   setEqCorrection: (c: string) => unwrap(commands.setEqCorrection(c)),

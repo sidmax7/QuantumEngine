@@ -24,6 +24,15 @@ export const commands = {
 	 *  remembers them.
 	 */
 	applyLighting: (lighting: LightingDto) => typedError<null, string>(__TAURI_INVOKE("apply_lighting", { lighting })),
+	/**  Built-in and user-saved lighting presets. */
+	lightingPresets: () => __TAURI_INVOKE<LightingPresetDto[]>("lighting_presets"),
+	/**
+	 *  Creates, updates or renames a user lighting preset. Pass an empty
+	 *  `original` to create a new preset. Returns the updated preset list.
+	 */
+	saveLightingPreset: (original: string, name: string, lighting: LightingDto) => typedError<LightingPresetDto[], string>(__TAURI_INVOKE("save_lighting_preset", { original, name, lighting })),
+	/**  Deletes a user lighting preset and returns the updated preset list. */
+	deleteLightingPreset: (name: string) => typedError<LightingPresetDto[], string>(__TAURI_INVOKE("delete_lighting_preset", { name })),
 	setEqEnabled: (enabled: boolean) => typedError<boolean, string>(__TAURI_INVOKE("set_eq_enabled", { enabled })),
 	setEqProfile: (name: string) => typedError<string, string>(__TAURI_INVOKE("set_eq_profile", { name })),
 	/**  `"off"`, `"stereo"` or `"surround"`. */
@@ -205,6 +214,13 @@ export type LightingDto = {
 	logo: ZoneDto,
 	ring: ZoneDto,
 	notch?: ZoneDto,
+};
+
+/**  A named lighting preset, either built in or saved by the user. */
+export type LightingPresetDto = {
+	name: string,
+	builtin: boolean,
+	lighting: LightingDto,
 };
 
 /**  One model from QuantumEngine's catalogue (`jbl_quantum::models`). */
